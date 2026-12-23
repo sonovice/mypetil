@@ -43,7 +43,8 @@ h1 { font-size: clamp(38px, 6.4vw, 68px); line-height: 1.04; letter-spacing: -0.
 .desk { position: relative; height: clamp(340px, 52vw, 560px); border-radius: 18px; overflow: hidden; touch-action: pan-y;
   background: linear-gradient(160deg, var(--desk-a), var(--desk-b)); user-select: none; -webkit-user-select: none; text-align: left; }
 .side { position: absolute; inset: 0 auto 0 0; width: 168px; padding: 12px 8px; background: #0a2028b3; color: #e4efee; font-size: 13px; }
-.side div { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 7px; white-space: nowrap; }
+.side div { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 7px; white-space: nowrap; cursor: pointer; }
+.side div:hover { background: #ffffff1f; }
 .side .tabbed { margin-left: 12px; box-shadow: -6px 0 0 -4px #ffffff55; }
 .side .on { background: var(--amber); color: var(--amber-ink); font-weight: 600; }
 .dot { width: 14px; height: 14px; border-radius: 5px 5px 5px 2px; flex: none; }
@@ -224,7 +225,7 @@ function fillWindow(el, tabs, active, pill) {
 function draw(tree = root) {
   let side = desk.querySelector(".side");
   if (!side) { side = document.createElement("div"); side.className = "side"; side.setAttribute("aria-hidden", "true"); desk.prepend(side); }
-  side.innerHTML = leaves(root).map(l => l.tabs.map(t => `<div class="${l.tabs.length > 1 ? "tabbed" : ""} ${t === focused ? "on" : ""}">${dot(t)}${t}</div>`).join("")).join("");
+  side.innerHTML = leaves(root).map(l => l.tabs.map(t => `<div class="${l.tabs.length > 1 ? "tabbed" : ""} ${t === focused ? "on" : ""}" data-app="${t}">${dot(t)}${t}</div>`).join("")).join("");
   const shown = new Set();
   for (const r of layout(tree, bounds())) {
     const app = r.leaf.tabs[r.leaf.active], el = element(app);
@@ -241,6 +242,7 @@ function zoneAt(p, r) {
   if (x > .3 && x < .7 && y > .3 && y < .7) return "center";
   return [["left", x], ["right", 1 - x], ["top", y], ["bottom", 1 - y]].sort((a, b) => a[1] - b[1])[0][0];
 }
+function activate(app) { const l = leafOf(root, app); l.active = l.tabs.indexOf(app); focused = app; }
 const point = e => { const r = desk.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
 desk.addEventListener("pointerdown", e => {
@@ -275,7 +277,7 @@ function release(commit) {
   const { app, plan, moved } = drag, el = element(app);
   drag = null;
   el.classList.remove("lifted", "snapped");
-  if (!moved) { const l = leafOf(root, app); l.active = l.tabs.indexOf(app); focused = app; }
+  if (!moved) activate(app);
   else if (commit && plan) {
     root = plan.tree;
     hint.textContent = plan.zone === "center" ? "That made a tab. Click it to switch, or drag it out again." : "That split the space. Now try the middle of a window.";
@@ -283,6 +285,10 @@ function release(commit) {
   draw();
 }
 desk.addEventListener("pointerup", () => release(true));
+desk.addEventListener("click", e => {
+  const row = e.target.closest(".side [data-app]");
+  if (row) { activate(row.dataset.app); draw(); }
+});
 desk.addEventListener("pointercancel", () => release(false));
 addEventListener("keydown", e => { if (e.key === "Escape") release(false); });
 addEventListener("resize", () => draw());
