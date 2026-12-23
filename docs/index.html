@@ -44,7 +44,7 @@ h1 { font-size: clamp(38px, 6.4vw, 68px); line-height: 1.04; letter-spacing: -0.
   background: linear-gradient(160deg, var(--desk-a), var(--desk-b)); user-select: none; -webkit-user-select: none; text-align: left; }
 .side { position: absolute; inset: 0 auto 0 0; width: 168px; padding: 12px 8px; background: #0a2028b3; color: #e4efee; font-size: 13px; }
 .side div { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 7px; white-space: nowrap; cursor: pointer; }
-.side div:hover { background: #ffffff1f; }
+.side div:not(.on):hover { background: #ffffff1f; }
 .side .tabbed { margin-left: 12px; box-shadow: -6px 0 0 -4px #ffffff55; }
 .side .on { background: var(--amber); color: var(--amber-ink); font-weight: 600; }
 .dot { width: 14px; height: 14px; border-radius: 5px 5px 5px 2px; flex: none; }
