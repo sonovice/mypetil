@@ -57,6 +57,10 @@ h1 { font-size: clamp(38px, 6.4vw, 68px); line-height: 1.04; letter-spacing: -0.
 .bar { display: flex; height: 32px; border-bottom: 1px solid var(--win-line); font-size: 13px; font-weight: 600; }
 .bar span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 12px; overflow: hidden; white-space: nowrap; }
 .bar .off { opacity: .55; font-weight: 400; cursor: pointer; background: #7f9a9c26; }
+.desk.resizing .win { transition: none; }
+.desk[data-grip="x"], .desk[data-grip="x"] * { cursor: col-resize; }
+.desk[data-grip="y"], .desk[data-grip="y"] * { cursor: row-resize; }
+.desk[data-grip="xy"], .desk[data-grip="xy"] * { cursor: move; }
 .fill { padding: 16px; display: grid; gap: 9px; }
 .fill i { display: block; height: 9px; border-radius: 5px; background: currentColor; opacity: .12; }
 .pill { position: absolute; left: 50%; top: 55%; transform: translate(-50%, -50%); background: var(--amber); color: var(--amber-ink);
@@ -110,7 +114,7 @@ footer a { color: inherit; }
 
   <div class="demo">
     <div class="desk" id="desk" aria-label="Interactive demo: a desktop with draggable windows"></div>
-    <p class="hint"><span id="hint" aria-live="polite">Try it: drag a window onto the edge or the middle of another one.</span>
+    <p class="hint"><span id="hint" aria-live="polite">Try it: drag a window onto the edge or the middle of another one, or pull the border between two.</span>
       <button id="add" type="button">New window</button><button id="reset" type="button">Start over</button></p>
   </div>
 </div>
@@ -162,9 +166,9 @@ footer a { color: inherit; }
 "use strict";
 // A small version of mypetil's layout tree: splits with two children, leaves with tabs.
 const desk = document.getElementById("desk"), hint = document.getElementById("hint");
-const GAP = 6, BAR = 32;
+const GAP = 6, GRIP = 9, MIN = 96;
 const apps = [["Browser", "#4a90d9"], ["Notes", "#f0b429"], ["Terminal", "#3f5a66"], ["Mail", "#6b7fd7"], ["Music", "#e0567a"], ["Calendar", "#d9574a"], ["Photos", "#8a63c9"]];
-let root, focused, drag = null;
+let root, focused, drag = null, resize = null;
 
 const leaf = (...tabs) => ({ tabs, active: tabs.length - 1 });
 const split = (axis, a, b, ratio = 0.5) => ({ axis, a, b, ratio });
@@ -194,15 +198,15 @@ function bounds() {
   const side = desk.querySelector(".side"), left = (side && side.offsetWidth) + GAP;
   return { x: left, y: GAP, w: desk.clientWidth - left - GAP, h: desk.clientHeight - 2 * GAP };
 }
-function layout(n, r, out = []) {
+// `splits` collects the splits with their frames, for resizing.
+function layout(n, r, out = [], splits = []) {
   if (!n) return out;
   if (n.tabs) out.push({ leaf: n, ...r });
-  else if (n.axis === "x") {
-    const w = (r.w - GAP) * n.ratio;
-    layout(n.a, { ...r, w }, out); layout(n.b, { ...r, x: r.x + w + GAP, w: r.w - GAP - w }, out);
-  } else {
-    const h = (r.h - GAP) * n.ratio;
-    layout(n.a, { ...r, h }, out); layout(n.b, { ...r, y: r.y + h + GAP, h: r.h - GAP - h }, out);
+  else {
+    const [pos, size] = n.axis === "x" ? ["x", "w"] : ["y", "h"], first = (r[size] - GAP) * n.ratio;
+    splits.push({ node: n, frame: r, room: r[size] - GAP, line: r[pos] + first + GAP / 2 });
+    layout(n.a, { ...r, [size]: first }, out, splits);
+    layout(n.b, { ...r, [pos]: r[pos] + first + GAP, [size]: r[size] - GAP - first }, out, splits);
   }
   return out;
 }
@@ -249,16 +253,43 @@ function zoneAt(p, r) {
 function activate(app) { const l = leafOf(root, app); l.active = l.tabs.indexOf(app); focused = app; }
 const point = e => { const r = desk.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
+// The borders within reach of the pointer: at most one per direction, both where borders meet.
+function gripsAt(p) {
+  const splits = [];
+  layout(root, bounds(), [], splits);
+  const near = splits.filter(({ node, frame: f, line }) => Math.abs(p[node.axis] - line) <= GRIP
+    && p.x >= f.x - GRIP && p.x <= f.x + f.w + GRIP && p.y >= f.y - GRIP && p.y <= f.y + f.h + GRIP);
+  return ["x", "y"].flatMap(axis => near.filter(s => s.node.axis === axis)
+    .sort((a, b) => Math.abs(p[axis] - a.line) - Math.abs(p[axis] - b.line)).slice(0, 1));
+}
+const showGrips = grips => { desk.dataset.grip = grips.map(g => g.node.axis).join(""); };
+
 desk.addEventListener("pointerdown", e => {
+  if (drag || resize) return;
+  const grips = gripsAt(point(e));
+  if (grips.length) {
+    resize = { start: point(e), grips: grips.map(g => ({ ...g, ratio: g.node.ratio })) };
+    showGrips(grips);
+    desk.classList.add("resizing");
+    desk.setPointerCapture(e.pointerId);
+    return;
+  }
   const win = e.target.closest(".win");
-  if (!win || drag) return;
+  if (!win) return;
   const tab = e.target.closest("[data-tab]"), app = tab ? tab.dataset.tab : win.dataset.app, p = point(e);
   drag = { app, start: p, moved: false, plan: null, box: { x: win.offsetLeft, y: win.offsetTop, w: win.offsetWidth, h: win.offsetHeight } };
   desk.setPointerCapture(e.pointerId);
 });
 desk.addEventListener("pointermove", e => {
-  if (!drag) return;
   const p = point(e);
+  if (resize) {
+    for (const { node, room, ratio } of resize.grips) {
+      const min = Math.min(MIN / room, 0.5), wanted = ratio + (p[node.axis] - resize.start[node.axis]) / room;
+      node.ratio = Math.max(min, Math.min(1 - min, wanted));
+    }
+    return draw();
+  }
+  if (!drag) return showGrips(gripsAt(p));
   if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < 6) return;
   const own = leafOf(root, drag.app);
   if (!drag.moved) { drag.moved = true; focused = drag.app; fillWindow(element(drag.app), [drag.app], 0); element(drag.app).classList.add("lifted"); }
@@ -276,7 +307,17 @@ desk.addEventListener("pointermove", e => {
   else { draw(remove(copy(root), drag.app) || root); fillWindow(el, [drag.app], 0); put(el, { ...drag.box, x: drag.box.x + p.x - drag.start.x, y: drag.box.y + p.y - drag.start.y }); }
   el.style.visibility = "visible"; el.classList.add("on");
 });
+desk.addEventListener("pointerleave", () => { if (!resize) showGrips([]); });
 function release(commit) {
+  if (resize) {
+    const changed = resize.grips.some(g => g.node.ratio !== g.ratio);
+    if (!commit) for (const g of resize.grips) g.node.ratio = g.ratio;
+    else if (changed) hint.textContent = "Neighbours share the space: one grows, the other makes room.";
+    resize = null;
+    desk.classList.remove("resizing");
+    showGrips([]);
+    return draw();
+  }
   if (!drag) return;
   const { app, plan, moved } = drag, el = element(app);
   drag = null;
