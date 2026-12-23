@@ -149,7 +149,7 @@ struct OverlayItemView: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
             if item.style == .tabTarget {
-                Text("Als Tab hinzufügen")
+                Text("Add as tab")
                     .font(.system(size: 12, weight: .medium))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)

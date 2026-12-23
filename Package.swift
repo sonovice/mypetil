@@ -13,5 +13,6 @@ let package = Package(
         // The macOS window manager: Accessibility, event tap, overlays, sidebar.
         .executableTarget(name: "mypetil", dependencies: ["MypetilCore"]),
         .testTarget(name: "MypetilCoreTests", dependencies: ["MypetilCore"]),
+        .testTarget(name: "mypetilTests", dependencies: ["mypetil"]),
     ]
 )

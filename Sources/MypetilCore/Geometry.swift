@@ -53,6 +53,29 @@ public enum Zone: Sendable, Equatable, CaseIterable {
 /// Direction for keyboard navigation.
 public enum Direction: Sendable, Equatable {
     case left, right, up, down
+
+    /// The candidate lying next to `source` in this direction: the closest one that shares
+    /// part of its height (left/right) or width (up/down); among equals the one sharing most.
+    public func nearest<T>(to source: CGRect, among candidates: [(T, CGRect)]) -> T? {
+        let slack: CGFloat = 2
+        var best: (candidate: T, distance: CGFloat, overlap: CGFloat)?
+        for (candidate, f) in candidates {
+            let distance = switch self {
+            case .left: source.minX - f.maxX
+            case .right: f.minX - source.maxX
+            case .up: source.minY - f.maxY
+            case .down: f.minY - source.maxY
+            }
+            let overlap = switch self {
+            case .left, .right: min(f.maxY, source.maxY) - max(f.minY, source.minY)
+            case .up, .down: min(f.maxX, source.maxX) - max(f.minX, source.minX)
+            }
+            guard distance >= -slack, overlap > 0 else { continue }
+            if let b = best, (distance, -overlap) >= (b.distance, -b.overlap) { continue }
+            best = (candidate, distance, overlap)
+        }
+        return best?.candidate
+    }
 }
 
 extension CGRect {

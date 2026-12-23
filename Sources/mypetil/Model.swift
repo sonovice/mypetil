@@ -12,14 +12,14 @@ final class ManagedWindow {
     var isFloating: Bool
     var isMinimized: Bool
 
-    init(id: CGWindowID, element: AXUIElement, pid: pid_t, isFloating: Bool) {
-        self.id = id
-        self.element = element
+    init(_ snapshot: WindowSnapshot, pid: pid_t, isFloating: Bool) {
+        self.id = snapshot.id
+        self.element = snapshot.element
         self.pid = pid
         self.app = NSRunningApplication(processIdentifier: pid)
-        self.title = element.string(kAXTitleAttribute) ?? ""
+        self.title = snapshot.title
         self.isFloating = isFloating
-        self.isMinimized = element.bool(kAXMinimizedAttribute) ?? false
+        self.isMinimized = snapshot.isMinimized
     }
 
     var appName: String { app?.localizedName ?? "?" }
@@ -43,6 +43,9 @@ final class Workspace {
     var spaceNumber = 0
     let tree = LayoutTree()
     var layout: LayoutResult = .empty
+    /// The layout as derived from the windows' positions at start, to tell whether it was
+    /// changed since.
+    var inferredLayout: LayoutResult?
     /// A maximized window: covers the whole tiling area on top of the other tiles.
     var zoomed: CGWindowID?
     /// Full display frame (AX coordinates).
@@ -50,7 +53,7 @@ final class Workspace {
     /// Display minus menu bar and Dock.
     private(set) var visibleFrame: CGRect = .zero
     private(set) var sidebarFrame: CGRect = .zero
-    /// Where tiles go: visible frame minus sidebar and outer gap.
+    /// Where tiles go: visible frame minus sidebar (if shown) and outer gap.
     private(set) var tilingBounds: CGRect = .zero
 
     init(key: WorkspaceKey) {
@@ -63,11 +66,11 @@ final class Workspace {
         // Tiles reach the menu bar. At the bottom edge they keep just enough room for the
         // focus border to show, and the sidebar ends on the same line.
         let height = visibleFrame.height - config.bottomMargin
-        sidebarFrame = CGRect(x: visibleFrame.minX, y: visibleFrame.minY,
-                              width: config.sidebarWidth, height: height)
-        tilingBounds = CGRect(x: visibleFrame.minX + config.sidebarWidth, y: visibleFrame.minY,
-                              width: visibleFrame.width - config.sidebarWidth, height: height)
-            .insetBy(dx: config.outerGap, dy: 0)
+        let area = CGRect(x: visibleFrame.minX, y: visibleFrame.minY, width: visibleFrame.width, height: height)
+        let edge: CGRectEdge = config.sidebarEdge == .left ? .minXEdge : .maxXEdge
+        let (sidebar, tiles) = area.divided(atDistance: config.showSidebar ? config.sidebarWidth : 0, from: edge)
+        sidebarFrame = sidebar
+        tilingBounds = tiles.insetBy(dx: config.outerGap, dy: 0)
     }
 }
 

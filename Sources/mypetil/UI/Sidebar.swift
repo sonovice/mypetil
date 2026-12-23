@@ -35,6 +35,8 @@ struct SidebarContent: Equatable {
     /// Floating, minimized, hidden and full-screen windows.
     var other: [SidebarItem] = []
     var otherSpaces: [SpaceSection] = []
+
+    var isEmpty: Bool { tiled.isEmpty && other.isEmpty && otherSpaces.isEmpty }
 }
 
 struct SidebarActions {
@@ -44,6 +46,7 @@ struct SidebarActions {
     var minimize: (CGWindowID) -> Void = { _ in }
     var close: (CGWindowID) -> Void = { _ in }
     var openSettings: () -> Void = {}
+    var hide: () -> Void = {}
     /// New width while dragging the edge; `final` on release.
     var resize: (_ width: CGFloat, _ final: Bool) -> Void = { _, _ in }
 }
@@ -54,7 +57,7 @@ final class SidebarModel {
     var actions = SidebarActions()
 }
 
-/// One sidebar per display, pinned to its left edge (the tiling area starts right of it).
+/// One sidebar per display, pinned to its left or right edge; tiles use the rest.
 @MainActor
 final class SidebarController {
     var actions = SidebarActions() {
@@ -62,6 +65,7 @@ final class SidebarController {
     }
     private var sidebars: [CGDirectDisplayID: Sidebar] = [:]
     private var frames: [CGDirectDisplayID: CGRect] = [:]
+    private var edge = SidebarEdge.left
 
     private struct Sidebar {
         let panel: ChromePanel
@@ -70,28 +74,38 @@ final class SidebarController {
         let handle: SidebarResizeHandle
     }
 
-    func sync(_ workspaces: [Workspace], width: CGFloat, cornerRadius: CGFloat, color: NSColor?) {
+    /// Shows a sidebar on the displays of `workspaces` and removes all others.
+    func sync(_ workspaces: [Workspace], config: Config) {
+        edge = config.sidebarEdge
         let ids = Set(workspaces.map(\.displayID))
-        for (id, sidebar) in sidebars where !ids.contains(id) {
-            sidebar.panel.orderOut(nil)
-            sidebars[id] = nil
-        }
+        for id in sidebars.keys where !ids.contains(id) { remove(id) }
+        let color = config.sidebarColor.flatMap(NSColor.init(hex:))
         for ws in workspaces {
             let sidebar = sidebars[ws.displayID] ?? makeSidebar()
             sidebars[ws.displayID] = sidebar
             frames[ws.displayID] = ws.sidebarFrame
-            sidebar.handle.currentWidth = width
-            sidebar.background.cornerRadius = cornerRadius
+            sidebar.handle.currentWidth = config.sidebarWidth
+            sidebar.handle.attach(to: edge)
+            sidebar.background.edge = edge
+            sidebar.background.cornerRadius = config.windowCornerRadius
             sidebar.background.fill = color
             sidebar.panel.setAXFrame(ws.sidebarFrame)
             sidebar.panel.orderFrontRegardless()
         }
     }
 
+    func removeAll() { sidebars.keys.forEach(remove) }
+
+    private func remove(_ id: CGDirectDisplayID) {
+        sidebars.removeValue(forKey: id)?.panel.orderOut(nil)
+        frames[id] = nil
+    }
+
     /// Resizes only the sidebars while the edge is being dragged; tiles follow on release.
     func preview(width: CGFloat) {
         for (id, sidebar) in sidebars {
             guard var frame = frames[id] else { continue }
+            if edge == .right { frame.origin.x = frame.maxX - width }
             frame.size.width = width
             sidebar.panel.setAXFrame(frame)
         }
@@ -114,12 +128,9 @@ final class SidebarController {
         background.addSubview(host)
         let handle = SidebarResizeHandle()
         handle.onResize = { [weak self] width, final in self?.actions.resize(width, final) }
-        handle.autoresizingMask = [.minXMargin, .height]
         background.addSubview(handle)
         panel.contentView = background
         host.frame = background.bounds
-        handle.frame = NSRect(x: background.bounds.maxX - SidebarResizeHandle.width, y: 0,
-                              width: SidebarResizeHandle.width, height: background.bounds.height)
         return Sidebar(panel: panel, background: background, model: model, handle: handle)
     }
 }
@@ -129,6 +140,14 @@ final class SidebarController {
 final class SidebarBackground: NSVisualEffectView {
     var cornerRadius: CGFloat = 0 {
         didSet { layer?.cornerRadius = cornerRadius }
+    }
+
+    /// The screen edge the sidebar sits at; the corners on the other side are rounded.
+    var edge = SidebarEdge.left {
+        didSet {
+            layer?.maskedCorners = edge == .left ? [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+                                                 : [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+        }
     }
 
     /// Covers the material; the appearance follows it so text stays legible.
@@ -149,7 +168,6 @@ final class SidebarBackground: NSVisualEffectView {
         state = .active
         wantsLayer = true
         layer?.masksToBounds = true
-        // Right-hand corners; the left ones sit at the screen edge.
         layer?.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
         layer?.borderWidth = 1
         updateBorderColor()
@@ -196,12 +214,27 @@ extension NSColor {
     }
 }
 
-/// The sidebar's right edge, which can be dragged to change the width.
+/// The sidebar's edge towards the tiles, which can be dragged to change the width.
 final class SidebarResizeHandle: NSView {
     static let width: CGFloat = 6
     var onResize: ((CGFloat, Bool) -> Void)?
     var currentWidth: CGFloat = 220
     private var dragStart: (mouseX: CGFloat, width: CGFloat)?
+    private var edge = SidebarEdge.left
+
+    /// Moves the handle to the inner side of a sidebar at `edge`.
+    func attach(to edge: SidebarEdge) {
+        guard let superview else { return }
+        self.edge = edge
+        autoresizingMask = edge == .left ? [.minXMargin, .height] : [.maxXMargin, .height]
+        frame = NSRect(x: edge == .left ? superview.bounds.maxX - Self.width : 0, y: 0,
+                       width: Self.width, height: superview.bounds.height)
+    }
+
+    private func width(draggedFrom start: (mouseX: CGFloat, width: CGFloat)) -> CGFloat {
+        let delta = NSEvent.mouseLocation.x - start.mouseX
+        return start.width + (edge == .left ? delta : -delta)
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -225,13 +258,13 @@ final class SidebarResizeHandle: NSView {
     override func mouseDragged(with event: NSEvent) {
         guard let start = dragStart else { return }
         NSCursor.resizeLeftRight.set()
-        onResize?(start.width + NSEvent.mouseLocation.x - start.mouseX, false)
+        onResize?(width(draggedFrom: start), false)
     }
 
     override func mouseUp(with event: NSEvent) {
         guard let start = dragStart else { return }
         dragStart = nil
-        onResize?(start.width + NSEvent.mouseLocation.x - start.mouseX, true)
+        onResize?(width(draggedFrom: start), true)
     }
 }
 
@@ -252,7 +285,7 @@ struct SidebarView: View {
                         }
                     }
                     if !model.content.other.isEmpty {
-                        SectionHeader("Nicht gekachelt").padding(.top, 10)
+                        SectionHeader(String(localized: "Not tiled")).padding(.top, 10)
                         ForEach(model.content.other) { item in
                             SidebarRow(item: item, actions: model.actions)
                         }
@@ -267,9 +300,20 @@ struct SidebarView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
             }
+            .overlay { if model.content.isEmpty { EmptyHint() } }
             Divider()
-            BottomBar(openSettings: model.actions.openSettings)
+            BottomBar(actions: model.actions)
         }
+    }
+}
+
+private struct EmptyHint: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "macwindow").font(.system(size: 24, weight: .light))
+            Text("No windows").font(.system(size: 12))
+        }
+        .foregroundStyle(.tertiary)
     }
 }
 
@@ -337,10 +381,24 @@ private struct SidebarRow: View {
                 }
             }
             Spacer(minLength: 0)
-            if let badge {
-                Image(systemName: badge)
+            if hovering {
+                Button { actions.close(item.id) } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .frame(width: 18, height: 18)
+                        .background((item.isFocused ? Color.white : .primary).opacity(0.12), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Close window")
+                .accessibilityLabel("Close window")
+            } else if let badge {
+                Image(systemName: badge.symbol)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(item.isFocused ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.tertiary))
+                    .frame(width: 18)
+                    .help(badge.name)
+                    .accessibilityLabel(Text(badge.name))
             }
         }
         .foregroundStyle(item.isFocused ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
@@ -354,23 +412,26 @@ private struct SidebarRow: View {
         .onHover { hovering = $0 }
         .onTapGesture { actions.focus(item.id) }
         .help("\(item.title) — \(item.appName)")
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(item.isFocused ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { actions.focus(item.id) }
         .contextMenu {
-            Button("Fokussieren") { actions.focus(item.id) }
+            Button("Switch to window") { actions.focus(item.id) }
             if !item.isFloating, !item.isMinimized, !item.isFullScreen {
-                Button(item.isZoomed ? "Maximierung aufheben" : "Maximieren") { actions.toggleZoom(item.id) }
+                Button(item.isZoomed ? "Restore size" : "Maximize") { actions.toggleZoom(item.id) }
             }
-            Button(item.isFloating ? "Kacheln" : "Schweben lassen") { actions.toggleFloating(item.id) }
-            Button(item.isMinimized ? "Wiederherstellen" : "Minimieren") { actions.minimize(item.id) }
+            Button(item.isFloating ? "Tile" : "Float") { actions.toggleFloating(item.id) }
+            Button(item.isMinimized ? "Restore" : "Minimize") { actions.minimize(item.id) }
             Divider()
-            Button("Schließen") { actions.close(item.id) }
+            Button("Close") { actions.close(item.id) }
         }
     }
 
-    private var badge: String? {
-        if item.isFullScreen { return "arrow.up.left.and.arrow.down.right" }
-        if item.isMinimized { return "minus" }
-        if item.isZoomed { return "plus.magnifyingglass" }
-        if item.isFloating { return "macwindow.on.rectangle" }
+    private var badge: (symbol: String, name: LocalizedStringKey)? {
+        if item.isFullScreen { return ("arrow.up.left.and.arrow.down.right", "Full screen") }
+        if item.isMinimized { return ("minus", "Minimized or hidden") }
+        if item.isZoomed { return ("plus.magnifyingglass", "Maximized") }
+        if item.isFloating { return ("macwindow.on.rectangle", "Floating") }
         return nil
     }
 
@@ -382,21 +443,27 @@ private struct SidebarRow: View {
 }
 
 private struct BottomBar: View {
-    let openSettings: () -> Void
+    let actions: SidebarActions
 
     var body: some View {
         HStack {
+            button("sidebar.left", "Hide sidebar", actions.hide)
             Spacer()
-            Button(action: openSettings) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 13))
-                    .frame(width: 24, height: 22)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .help("Einstellungen")
+            button("gearshape", "Settings", actions.openSettings)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
+    }
+
+    private func button(_ symbol: String, _ label: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13))
+                .frame(width: 24, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(label)
+        .accessibilityLabel(label)
     }
 }

@@ -4,16 +4,16 @@ import MypetilCore
 
 /// Global input via one CGEvent tap:
 ///
-/// - ⌥ + left drag: move a window. Overlays mark the dragged window, where it lands
-///   (edge → split, middle → tab) and which windows move as a result.
-/// - ⌥ + right drag: resize. Corner cells move the corner, edge cells move that edge.
-///   Only a preview is shown; the layout changes when the button is released.
+/// - Drag modifier (⌥ unless changed) + left drag: move a window. Previews show where it lands
+///   (edge → split, middle → tab) and what happens to the others.
+/// - Drag modifier + right drag: resize. Corner cells move the corner, edge cells move that
+///   edge. Only a preview is shown; the layout changes when the button is released.
 /// - Click on a tab strip: activate that tab (or close it via its ×). Drag a tab: move
-///   that window, no ⌥ needed.
-/// - ⌃⌥G: float / tile the focused window. ⌃⌥M: maximize it within the tiling area (not
-///   native full screen). ⌃⌥ + other keys: the user's launchers. Esc cancels a gesture.
+///   that window, no modifier needed.
+/// - Shortcuts of commands and launchers. Esc cancels a gesture.
 ///
-/// Events belonging to these gestures are swallowed so the app below never sees them.
+/// Events belonging to these are swallowed so the app below never sees them. While tiling is
+/// paused (`wm` is nil) only the shortcuts work.
 @MainActor
 final class InputController {
     private enum State {
@@ -33,12 +33,23 @@ final class InputController {
         case cancelled(releaseAt: CGPoint?)
     }
 
-    private let wm: WindowManager
+    /// The running window manager; nil while tiling is paused.
+    var wm: WindowManager? {
+        didSet { state = .idle }
+    }
+    /// Set while the settings record a new shortcut, which must reach them.
+    static var isRecordingShortcut = false
+
+    private let store: ConfigStore
+    private let perform: (Command) -> Void
     private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
     private var state = State.idle
 
-    init(wm: WindowManager) {
-        self.wm = wm
+    /// - Parameter perform: Runs a command whose shortcut was pressed.
+    init(store: ConfigStore, perform: @escaping (Command) -> Void) {
+        self.store = store
+        self.perform = perform
     }
 
     /// Fails if Accessibility permission is missing.
@@ -53,7 +64,21 @@ final class InputController {
         let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
+        self.source = source
         return true
+    }
+
+    /// Must happen when the permission is withdrawn: a tap that is no longer allowed to answer
+    /// would hold up all mouse and keyboard input.
+    func stop() {
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
+        source = nil
+        tap = nil
+        wm = nil
     }
 
     fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -64,8 +89,14 @@ final class InputController {
             finishGestureOnceReleased()
             return pass
         }
+        let modifiers = Modifiers(event.flags)
+        if type == .keyDown {
+            return handleKey(Int(event.getIntegerValueField(.keyboardEventKeycode)), modifiers,
+                             isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0) ? nil : pass
+        }
+        guard let wm else { return pass }
         let point = event.location
-        let flags = event.flags.intersection([.maskAlternate, .maskCommand, .maskControl, .maskShift])
+        let isDragModifier = !modifiers.isEmpty && modifiers == store.config.dragModifiers
 
         if type == .leftMouseDown { wm.noteMouse(down: true) }
         if type == .leftMouseUp { wm.noteMouse(down: false) }
@@ -79,12 +110,12 @@ final class InputController {
                 state = .tabPressed(tab, at: point)
                 return nil
             }
-            if flags == .maskAlternate, let id = Self.windowUnder(point), wm.isManaged(id) {
+            if isDragModifier, let id = Self.windowUnder(point), wm.isManaged(id) {
                 state = .moving(releaseAt: nil)
                 wm.beginMove(id, at: point, windowFrame: wm.frame(of: id))
                 return nil
             }
-            if flags.isEmpty, let id = Self.windowUnder(point), wm.isManaged(id), let frame = wm.frame(of: id) {
+            if modifiers.isEmpty, let id = Self.windowUnder(point), wm.isManaged(id), let frame = wm.frame(of: id) {
                 state = .windowPressed(id, at: point, frame: frame, last: point)
             }
 
@@ -112,12 +143,12 @@ final class InputController {
 
         case (.leftMouseUp, .tabPressed(let tab, _)):
             state = .idle
-            afterTap { [wm] in if tab.isCloseButton { wm.close(tab.window) } else { wm.focus(tab.window) } }
+            afterTap { if tab.isCloseButton { wm.close(tab.window) } else { wm.focus(tab.window) } }
             return nil
 
         case (.leftMouseUp, .moving(let releaseAt)):
             state = .idle
-            afterTap { [wm] in wm.endMove() }
+            afterTap { wm.endMove() }
             return release(event, at: releaseAt)
 
         case (.leftMouseUp, .cancelled(let releaseAt)), (.rightMouseUp, .cancelled(let releaseAt)):
@@ -126,13 +157,13 @@ final class InputController {
 
         case (.leftMouseUp, .followingDrag):
             state = .idle
-            afterTap { [wm] in wm.endSystemDrag() }
+            afterTap { wm.endSystemDrag() }
 
         case (.leftMouseUp, .windowPressed):
             state = .idle
 
         case (.rightMouseDown, .idle):
-            if flags == .maskAlternate, let id = Self.windowUnder(point), wm.isManaged(id), wm.beginResize(id, at: point) {
+            if isDragModifier, let id = Self.windowUnder(point), wm.isManaged(id), wm.beginResize(id, at: point) {
                 state = .resizing(releaseAt: nil)
                 return nil
             }
@@ -143,30 +174,29 @@ final class InputController {
 
         case (.rightMouseUp, .resizing(let releaseAt)), (.leftMouseUp, .resizing(let releaseAt)):
             state = .idle
-            afterTap { [wm] in wm.endResize() }
+            afterTap { wm.endResize() }
             return release(event, at: releaseAt)
-
-        case (.keyDown, _):
-            let key = Int(event.getIntegerValueField(.keyboardEventKeycode))
-            if key == kVK_Escape, case .moving(let releaseAt) = state {
-                wm.cancelGesture()
-                state = .cancelled(releaseAt: releaseAt)
-                return nil
-            }
-            if key == kVK_Escape, case .resizing(let releaseAt) = state {
-                wm.cancelGesture()
-                state = .cancelled(releaseAt: releaseAt)
-                return nil
-            }
-            if flags == [.maskControl, .maskAlternate], let command = shortcut(for: key) {
-                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { afterTap(command) }
-                return nil
-            }
 
         default:
             break
         }
         return pass
+    }
+
+    /// Returns whether the key press was ours.
+    private func handleKey(_ key: Int, _ modifiers: Modifiers, isRepeat: Bool) -> Bool {
+        if key == kVK_Escape {
+            switch state {
+            case .moving(let releaseAt), .resizing(let releaseAt):
+                wm?.cancelGesture()
+                state = .cancelled(releaseAt: releaseAt)
+                return true
+            default: break
+            }
+        }
+        guard !Self.isRecordingShortcut, let action = action(for: Shortcut(key, modifiers)) else { return false }
+        if !isRepeat { afterTap(action) }
+        return true
     }
 
     /// Ends the current gesture as soon as the physical buttons are up. Asks the hardware
@@ -185,9 +215,9 @@ final class InputController {
             return
         }
         switch state {
-        case .moving: wm.endMove()
-        case .resizing: wm.endResize()
-        case .followingDrag: wm.endSystemDrag()
+        case .moving: wm?.endMove()
+        case .resizing: wm?.endResize()
+        case .followingDrag: wm?.endSystemDrag()
         case .idle, .tabPressed, .windowPressed, .cancelled: break
         }
         state = .idle
@@ -200,15 +230,11 @@ final class InputController {
         DispatchQueue.main.async { MainActor.assumeIsolated(work) }
     }
 
-    /// What ⌃⌥ + `key` does: mypetil's own commands first, then the user's launchers.
-    private func shortcut(for key: Int) -> (() -> Void)? {
-        switch key {
-        case kVK_ANSI_G: return { [wm] in wm.toggleFloating() }
-        case kVK_ANSI_M: return { [wm] in wm.toggleZoom() }
-        default:
-            guard let launcher = wm.config.launchers.first(where: { $0.keyCode == key }) else { return nil }
-            return { launcher.open() }
-        }
+    /// What a shortcut does: mypetil's own commands first, then the user's launchers.
+    private func action(for shortcut: Shortcut) -> (@MainActor () -> Void)? {
+        if let command = store.config.shortcuts.command(for: shortcut) { return { [perform] in perform(command) } }
+        guard let launcher = store.config.launchers.first(where: { $0.shortcut == shortcut }) else { return nil }
+        return { launcher.open() }
     }
 
     /// Decides whether a plain drag on a window is the system moving it (title bar) or
@@ -220,7 +246,7 @@ final class InputController {
                               point: CGPoint, event: CGEvent) -> Unmanaged<CGEvent>? {
         let pass = Unmanaged.passUnretained(event)
         let distance = hypot(point.x - start.x, point.y - start.y)
-        guard distance > 4 else {
+        guard let wm, distance > 4 else {
             state = .windowPressed(id, at: start, frame: frame, last: point)
             return pass
         }
@@ -241,7 +267,7 @@ final class InputController {
         }
         // A move shifts every edge alike; a resize moves only the grabbed ones.
         let edges: ResizeEdges = sameSize ? [.left, .right, .top, .bottom] : changed
-        if wm.isTiled(id) {
+        if store.config.takesOverNativeDrags, wm.isTiled(id) {
             if sameSize {
                 state = .moving(releaseAt: last)
                 wm.beginTitleBarMove(id, grabbedAt: start, windowFrame: frame)
@@ -268,8 +294,8 @@ final class InputController {
 
     private func reset() {
         switch state {
-        case .moving, .resizing: wm.cancelGesture()
-        case .followingDrag: afterTap { [wm] in wm.endSystemDrag() }
+        case .moving, .resizing: wm?.cancelGesture()
+        case .followingDrag: afterTap { [wm] in wm?.endSystemDrag() }
         case .idle, .tabPressed, .windowPressed, .cancelled: break
         }
         state = .idle

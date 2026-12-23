@@ -1,11 +1,40 @@
 import AppKit
 import ApplicationServices
+import os
 
 /// Private but stable since 10.x and used by every macOS tiling WM (yabai, Amethyst, AeroSpace):
 /// maps an AX window element to its CGWindowID.
 @_silgen_name("_AXUIElementGetWindow")
 @discardableResult
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
+
+/// Every Accessibility call waits for the other app to answer. One that hangs would stall
+/// mypetil again and again, so after a call timed out the app is left alone: calls to it fail
+/// at once until a probe in the background gets an answer.
+enum UnresponsiveApps {
+    private static let pids = OSAllocatedUnfairLock<Set<pid_t>>(initialState: [])
+
+    static func contains(_ pid: pid_t) -> Bool { pids.withLock { $0.contains(pid) } }
+
+    static func add(_ pid: pid_t) {
+        guard pids.withLock({ $0.insert(pid).inserted }) else { return }
+        Log.windows.notice("pid \(pid) does not answer")
+        probe(pid)
+    }
+
+    private static func probe(_ pid: pid_t) {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
+            var value: CFTypeRef?
+            let app = AXUIElement.application(pid)
+            if kill(pid, 0) == 0, AXUIElementCopyAttributeValue(app, kAXRoleAttribute as CFString, &value) == .cannotComplete {
+                probe(pid)
+            } else {
+                _ = pids.withLock { $0.remove(pid) }
+                Log.windows.notice("pid \(pid) is back")
+            }
+        }
+    }
+}
 
 /// Thin, typed wrapper around the Accessibility C API.
 extension AXUIElement {
@@ -16,6 +45,17 @@ extension AXUIElement {
         return AXUIElementGetPid(self, &pid) == .success ? pid : nil
     }
 
+    /// Runs an AX call unless the app is known to hang, and notices when it does.
+    @discardableResult
+    private func call(_ body: () -> AXError) -> AXError {
+        guard let pid, !UnresponsiveApps.contains(pid) else { return .cannotComplete }
+        let start = ContinuousClock.now
+        let result = body()
+        // Apps that are just starting also answer "cannot complete", but right away.
+        if result == .cannotComplete, .now - start > .seconds(1) { UnresponsiveApps.add(pid) }
+        return result
+    }
+
     var windowID: CGWindowID? {
         var id: CGWindowID = 0
         return _AXUIElementGetWindow(self, &id) == .success && id != 0 ? id : nil
@@ -23,7 +63,7 @@ extension AXUIElement {
 
     func raw(_ attribute: String) -> CFTypeRef? {
         var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(self, attribute as CFString, &value) == .success ? value : nil
+        return call { AXUIElementCopyAttributeValue(self, attribute as CFString, &value) } == .success ? value : nil
     }
 
     func string(_ attribute: String) -> String? { raw(attribute) as? String }
@@ -42,17 +82,17 @@ extension AXUIElement {
 
     @discardableResult
     func set(_ attribute: String, _ value: CFTypeRef) -> Bool {
-        AXUIElementSetAttributeValue(self, attribute as CFString, value) == .success
+        call { AXUIElementSetAttributeValue(self, attribute as CFString, value) } == .success
     }
 
     func isSettable(_ attribute: String) -> Bool {
         var settable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(self, attribute as CFString, &settable) == .success && settable.boolValue
+        return call { AXUIElementIsAttributeSettable(self, attribute as CFString, &settable) } == .success && settable.boolValue
     }
 
     @discardableResult
     func perform(_ action: String) -> Bool {
-        AXUIElementPerformAction(self, action as CFString) == .success
+        call { AXUIElementPerformAction(self, action as CFString) } == .success
     }
 
     // MARK: Geometry (AX coordinates: top-left origin, y down)

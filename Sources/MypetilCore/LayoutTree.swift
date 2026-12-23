@@ -293,37 +293,9 @@ public final class LayoutTree {
 
     /// The active window of the tile adjacent to `window`'s tile in `direction`.
     public func neighbor(of window: WindowID, _ direction: Direction, in layout: LayoutResult) -> WindowID? {
-        guard let src = layout.group(containing: window)?.frame else { return nil }
-        let slack: CGFloat = 2
-        var best: (WindowID, CGFloat, CGFloat)?
-        for g in layout.groups where !g.windows.contains(window) {
-            let f = g.frame
-            let distance: CGFloat
-            let overlap: CGFloat
-            switch direction {
-            case .left:
-                guard f.maxX <= src.minX + slack else { continue }
-                distance = src.minX - f.maxX
-                overlap = min(f.maxY, src.maxY) - max(f.minY, src.minY)
-            case .right:
-                guard f.minX >= src.maxX - slack else { continue }
-                distance = f.minX - src.maxX
-                overlap = min(f.maxY, src.maxY) - max(f.minY, src.minY)
-            case .up:
-                guard f.maxY <= src.minY + slack else { continue }
-                distance = src.minY - f.maxY
-                overlap = min(f.maxX, src.maxX) - max(f.minX, src.minX)
-            case .down:
-                guard f.minY >= src.maxY - slack else { continue }
-                distance = f.minY - src.maxY
-                overlap = min(f.maxX, src.maxX) - max(f.minX, src.minX)
-            }
-            guard overlap > 0 else { continue }
-            if best == nil || distance < best!.1 || (distance == best!.1 && overlap > best!.2) {
-                best = (g.activeWindow, distance, overlap)
-            }
-        }
-        return best?.0
+        guard let source = layout.group(containing: window)?.frame else { return nil }
+        let others = layout.groups.filter { !$0.windows.contains(window) }
+        return direction.nearest(to: source, among: others.map { ($0.activeWindow, $0.frame) })
     }
 
     // MARK: Layout
