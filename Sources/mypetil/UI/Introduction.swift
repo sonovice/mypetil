@@ -70,14 +70,6 @@ private struct IntroductionView: View {
                 .opacity(step == .welcome ? 0 : 1)
                 .disabled(step == .welcome)
             Spacer()
-            HStack(spacing: 7) {
-                ForEach(IntroductionWindowController.Step.allCases, id: \.self) { s in
-                    Circle().fill(s == step ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary)).frame(width: 7, height: 7)
-                }
-            }
-            .accessibilityElement()
-            .accessibilityLabel("Step \(step.rawValue + 1) of \(IntroductionWindowController.Step.allCases.count)")
-            Spacer()
             if step == .keyboard {
                 Button("Get started", action: close).keyboardShortcut(.defaultAction)
             } else {
@@ -87,8 +79,19 @@ private struct IntroductionView: View {
             }
         }
         .controlSize(.large)
+        .overlay { progress }
         .padding(.horizontal, 24)
         .padding(.vertical, 18)
+    }
+
+    private var progress: some View {
+        HStack(spacing: 7) {
+            ForEach(IntroductionWindowController.Step.allCases, id: \.self) { s in
+                Circle().fill(s == step ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary)).frame(width: 7, height: 7)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Step \(step.rawValue + 1) of \(IntroductionWindowController.Step.allCases.count)")
     }
 
     private func move(_ offset: Int) {

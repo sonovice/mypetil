@@ -106,7 +106,9 @@ final class WindowManager {
             n.app.map { wm.forgetApp($0.processIdentifier) }
         }
         subscribe(workspace, NSWorkspace.didActivateApplicationNotification) { wm, n in
-            guard let pid = n.app?.processIdentifier else { return }
+            guard let app = n.app else { return }
+            let pid = app.processIdentifier
+            wm.observe(app)   // in case it did not answer before
             wm.scan(pid)
             wm.updateFocus(pid)
         }

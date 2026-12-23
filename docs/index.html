@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mypetil – windows that fall into place</title>
+<meta name="description" content="A tiling window manager for macOS you use with the mouse. Drop a window on an edge to split, in the middle to make tabs.">
+<link rel="icon" href="images/icon.png">
+<style>
+:root {
+  --ground: #f3f6f5; --panel: #ffffff; --ink: #10272d; --soft: #51686d; --line: #d5dfde;
+  --teal: #1b6a70; --deep: #0b3440; --amber: #f08a35; --amber-ink: #2b1500;
+  --win: #ffffff; --win-line: #c9d6d6; --desk-a: #2c7f83; --desk-b: #0d3a4a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ground: #0c1a1e; --panel: #13262b; --ink: #e9f1f0; --soft: #9db3b5; --line: #24393e;
+    --teal: #6cc0bf; --win: #1b2f35; --win-line: #35505640; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink);
+  font: 17px/1.55 ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+h1, h2, h3, .brand { font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; text-wrap: balance; }
+a { color: var(--teal); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-inline: 24px; }
+header .wrap { display: flex; align-items: center; justify-content: space-between; padding-block: 20px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; color: inherit; text-decoration: none; }
+.brand img { width: 34px; height: 34px; }
+nav { display: flex; gap: 22px; }
+nav a { color: var(--soft); text-decoration: none; font-size: 15px; }
+nav a:hover { color: var(--ink); }
+.hero { padding-block: 40px 28px; text-align: center; }
+h1 { font-size: clamp(38px, 6.4vw, 68px); line-height: 1.04; letter-spacing: -0.02em; margin: 0 0 18px; font-weight: 800; }
+.lead { font-size: clamp(18px, 2.1vw, 21px); color: var(--soft); max-width: 620px; margin: 0 auto 28px; text-wrap: pretty; }
+.button { display: inline-block; background: var(--amber); color: var(--amber-ink); font-weight: 650; text-decoration: none;
+  padding: 13px 26px; border-radius: 14px 14px 14px 4px; }
+.button:hover { filter: brightness(1.06); }
+.button:focus-visible, .win:focus-visible, a:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+.needs { font-size: 14px; color: var(--soft); margin: 14px 0 0; }
+
+/* Demo */
+.demo { margin: 36px 0 0; }
+.desk { position: relative; height: clamp(340px, 52vw, 560px); border-radius: 18px; overflow: hidden; touch-action: pan-y;
+  background: linear-gradient(160deg, var(--desk-a), var(--desk-b)); user-select: none; -webkit-user-select: none; text-align: left; }
+.side { position: absolute; inset: 0 auto 0 0; width: 168px; padding: 12px 8px; background: #0a2028b3; color: #e4efee; font-size: 13px; }
+.side div { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 7px; white-space: nowrap; }
+.side .tabbed { margin-left: 12px; box-shadow: -6px 0 0 -4px #ffffff55; }
+.side .on { background: var(--amber); color: var(--amber-ink); font-weight: 600; }
+.dot { width: 14px; height: 14px; border-radius: 5px 5px 5px 2px; flex: none; }
+.win { position: absolute; background: var(--win); border-radius: 11px; overflow: hidden; cursor: grab; box-shadow: 0 6px 18px #00000038;
+  transition: left .22s ease, top .22s ease, width .22s ease, height .22s ease; }
+.win.on { outline: 3px solid var(--amber); }
+.win.lifted { opacity: .8; cursor: grabbing; z-index: 5; transition: none; box-shadow: 0 18px 44px #0000005c; }
+.win.lifted.snapped { transition: left .12s ease-out, top .12s ease-out, width .12s ease-out, height .12s ease-out; }
+.bar { display: flex; height: 32px; border-bottom: 1px solid var(--win-line); font-size: 13px; font-weight: 600; }
+.bar span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 12px; overflow: hidden; white-space: nowrap; }
+.bar .off { opacity: .55; font-weight: 400; cursor: pointer; background: #7f9a9c26; }
+.fill { padding: 16px; display: grid; gap: 9px; }
+.fill i { display: block; height: 9px; border-radius: 5px; background: currentColor; opacity: .12; }
+.pill { position: absolute; left: 50%; top: 55%; transform: translate(-50%, -50%); background: var(--amber); color: var(--amber-ink);
+  border-radius: 99px; padding: 4px 13px; font-size: 13px; font-weight: 600; }
+.hint { display: flex; justify-content: center; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 15px; color: var(--soft); margin: 14px 0 0; min-height: 34px; }
+.hint button { font: inherit; font-size: 14px; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 9px; padding: 4px 13px; cursor: pointer; }
+
+section { padding-block: 64px; }
+h2 { font-size: clamp(27px, 3.6vw, 38px); line-height: 1.15; letter-spacing: -0.01em; margin: 0 0 12px; font-weight: 750; }
+.facts { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; margin-top: 28px; }
+.facts > div { background: var(--panel); border: 1px solid var(--line); padding: 28px; border-radius: 26px; }
+.facts > :nth-child(1) { border-bottom-right-radius: 6px; } .facts > :nth-child(2) { border-bottom-left-radius: 6px; }
+.facts > :nth-child(3) { border-top-right-radius: 6px; } .facts > :nth-child(4) { border-top-left-radius: 6px; }
+h3 { margin: 0 0 6px; font-size: 20px; }
+.facts p { margin: 0; color: var(--soft); }
+.split { display: grid; grid-template-columns: 1fr 1.15fr; gap: 48px; align-items: start; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 16px; }
+td { padding: 11px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+td:first-child { white-space: nowrap; padding-right: 22px; }
+kbd { font: 600 14px ui-rounded, system-ui, sans-serif; display: inline-block; min-width: 27px; text-align: center; padding: 3px 6px;
+  border-radius: 7px; background: var(--panel); border: 1px solid var(--line); border-bottom-width: 2px; }
+.soft { color: var(--soft); }
+details { border-bottom: 1px solid var(--line); padding: 16px 0; }
+summary { cursor: pointer; font-weight: 600; }
+details p { margin: 10px 0 0; color: var(--soft); max-width: 68ch; }
+.last { text-align: center; padding-bottom: 80px; }
+.last img { width: 112px; height: 112px; }
+footer { border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 22px; padding-block: 22px; }
+footer a { color: inherit; }
+@media (max-width: 760px) {
+  .side { display: none; } .facts, .split { grid-template-columns: 1fr; } .split { gap: 24px; }
+  .facts > div { border-radius: 20px !important; } section { padding-block: 48px; } nav a:first-child { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .win, .win.lifted.snapped { transition: none; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#top"><img src="images/icon.png" alt="">mypetil</a>
+  <nav><a href="#keyboard">Keyboard</a><a href="#questions">Questions</a><a href="https://github.com/sonovice/mypetil">GitHub</a></nav>
+</div></header>
+
+<main id="top">
+<div class="wrap hero">
+  <h1>Windows that fall into place</h1>
+  <p class="lead">mypetil arranges your Mac’s windows side by side. To change the layout, you just drag them where you want them.</p>
+  <a class="button" href="https://github.com/sonovice/mypetil/releases/latest">Download for macOS</a>
+  <p class="needs">macOS 14 or later, Apple silicon and Intel</p>
+
+  <div class="demo">
+    <div class="desk" id="desk" aria-label="Interactive demo: a desktop with draggable windows"></div>
+    <p class="hint"><span id="hint" aria-live="polite">Try it: drag a window onto the edge or the middle of another one.</span>
+      <button id="add" type="button">New window</button><button id="reset" type="button">Start over</button></p>
+  </div>
+</div>
+
+<section class="wrap">
+  <h2>Order without the work</h2>
+  <div class="facts">
+    <div><h3>You see it before you do it</h3><p>While you drag, every window shows the size it will have. Nothing moves until you let go, and Esc puts everything back.</p></div>
+    <div><h3>Tabs for any app</h3><p>Put a browser, a terminal and your notes in one tile and switch between them like tabs.</p></div>
+    <div><h3>One list for everything</h3><p>The sidebar shows all windows, including the ones on other desktops. A click takes you there.</p></div>
+    <div><h3>Neighbors make room</h3><p>Pull the edge of a window and the ones next to it adapt. New windows get a tile by themselves, and dialogs float on top.</p></div>
+  </div>
+</section>
+
+<section class="wrap split" id="keyboard">
+  <div>
+    <h2>Hands on the keys? Also fine.</h2>
+    <p class="soft">Go from window to window, swap, maximize and flip through tabs without the mouse. Every shortcut can be changed, and you can add your own to open apps, folders and files.</p>
+  </div>
+  <div class="scroll"><table>
+    <tr><td><kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Go to the next window</td></tr>
+    <tr><td><kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>Swap it with its neighbor</td></tr>
+    <tr><td><kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>⇥</kbd></td><td>Next tab</td></tr>
+    <tr><td><kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>M</kbd></td><td>Maximize and restore</td></tr>
+    <tr><td><kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>G</kbd></td><td>Let a window float</td></tr>
+  </table></div>
+</section>
+
+<section class="wrap" id="questions">
+  <h2>Questions</h2>
+  <details><summary>Why does it need the Accessibility permission?</summary><p>macOS lets an app move the windows of other apps only with this permission. mypetil uses the titles, positions and sizes of your windows. It does not read what is in them, does not record the screen, and stores none of it.</p></details>
+  <details><summary>Does it send anything anywhere?</summary><p>Once a day it asks GitHub whether there is a new version. That is the only connection, and you can switch it off.</p></details>
+  <details><summary>What happens to my windows when I quit?</summary><p>They stay where they are, and hidden tabs come back to the front. At the next start mypetil recognizes the arrangement and continues with it.</p></details>
+  <details><summary>Do I have to change system settings?</summary><p>No. System Integrity Protection stays on, and full screen, Mission Control and desktops work as usual. You can pause mypetil at any time.</p></details>
+  <details><summary>Why is it not in the Mac App Store?</summary><p>Apps from the store run in a sandbox, and a sandboxed app cannot move other apps’ windows.</p></details>
+</section>
+
+<section class="wrap last">
+  <img src="images/icon.png" alt="">
+  <h2>Give your windows a place</h2>
+  <p class="soft">In English and German.</p>
+  <a class="button" href="https://github.com/sonovice/mypetil/releases/latest">Download for macOS</a>
+</section>
+</main>
+
+<footer><div class="wrap"><span>© 2026 Simon Waloschek</span><a href="https://github.com/sonovice/mypetil">Source code</a><a href="https://github.com/sonovice/mypetil/issues">Report a problem</a><span>This page sets no cookies and loads nothing from third parties.</span></div></footer>
+
+<script>
+"use strict";
+// A small version of mypetil's layout tree: splits with two children, leaves with tabs.
+const desk = document.getElementById("desk"), hint = document.getElementById("hint");
+const GAP = 6, BAR = 32;
+const apps = [["Browser", "#4a90d9"], ["Notes", "#f0b429"], ["Terminal", "#3f5a66"], ["Mail", "#6b7fd7"], ["Music", "#e0567a"], ["Calendar", "#d9574a"], ["Photos", "#8a63c9"]];
+let root, focused, drag = null;
+
+const leaf = (...tabs) => ({ tabs, active: tabs.length - 1 });
+const split = (axis, a, b, ratio = 0.5) => ({ axis, a, b, ratio });
+const leaves = n => !n ? [] : n.tabs ? [n] : [...leaves(n.a), ...leaves(n.b)];
+const copy = n => !n ? null : n.tabs ? { tabs: [...n.tabs], active: n.active } : split(n.axis, copy(n.a), copy(n.b), n.ratio);
+const leafOf = (n, app) => leaves(n).find(l => l.tabs.includes(app));
+const replace = (n, old, by) => n === old ? by : n.tabs ? n : { ...n, a: replace(n.a, old, by), b: replace(n.b, old, by) };
+
+function remove(n, app) {
+  if (n.tabs) {
+    if (!n.tabs.includes(app)) return n;
+    const tabs = n.tabs.filter(t => t !== app);
+    return tabs.length ? { tabs, active: Math.min(n.active, tabs.length - 1) } : null;
+  }
+  const a = remove(n.a, app), b = remove(n.b, app);
+  return a && b ? { ...n, a, b } : a || b;
+}
+function drop(tree, app, target, zone) {
+  let t = remove(copy(tree), app);
+  const at = leafOf(t, target);
+  if (!at) return tree;
+  if (zone === "center") return replace(t, at, { tabs: [...at.tabs, app], active: at.tabs.length });
+  const axis = zone === "left" || zone === "right" ? "x" : "y", first = zone === "left" || zone === "top";
+  return replace(t, at, first ? split(axis, leaf(app), at) : split(axis, at, leaf(app)));
+}
+function bounds() {
+  const side = desk.querySelector(".side"), left = (side && side.offsetWidth) + GAP;
+  return { x: left, y: GAP, w: desk.clientWidth - left - GAP, h: desk.clientHeight - 2 * GAP };
+}
+function layout(n, r, out = []) {
+  if (!n) return out;
+  if (n.tabs) out.push({ leaf: n, ...r });
+  else if (n.axis === "x") {
+    const w = (r.w - GAP) * n.ratio;
+    layout(n.a, { ...r, w }, out); layout(n.b, { ...r, x: r.x + w + GAP, w: r.w - GAP - w }, out);
+  } else {
+    const h = (r.h - GAP) * n.ratio;
+    layout(n.a, { ...r, h }, out); layout(n.b, { ...r, y: r.y + h + GAP, h: r.h - GAP - h }, out);
+  }
+  return out;
+}
+
+const els = new Map();
+function element(app) {
+  if (!els.has(app)) {
+    const el = document.createElement("div");
+    el.className = "win"; el.dataset.app = app;
+    desk.append(el); els.set(app, el);
+  }
+  return els.get(app);
+}
+const dot = app => `<b class="dot" style="background:${apps.find(a => a[0] === app)[1]}"></b>`;
+function put(el, r) { Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" }); }
+function fillWindow(el, tabs, active, pill) {
+  const html = `<div class="bar">${tabs.map((t, i) => `<span class="${i === active ? "" : "off"}" data-tab="${t}">${dot(t)}${t}</span>`).join("")}</div>`
+    + `<div class="fill">${[82, 64, 74, 40].map(w => `<i style="width:${w}%"></i>`).join("")}</div>` + (pill ? `<span class="pill">Add as tab</span>` : "");
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+function draw(tree = root) {
+  let side = desk.querySelector(".side");
+  if (!side) { side = document.createElement("div"); side.className = "side"; side.setAttribute("aria-hidden", "true"); desk.prepend(side); }
+  side.innerHTML = leaves(root).map(l => l.tabs.map(t => `<div class="${l.tabs.length > 1 ? "tabbed" : ""} ${t === focused ? "on" : ""}">${dot(t)}${t}</div>`).join("")).join("");
+  const shown = new Set();
+  for (const r of layout(tree, bounds())) {
+    const app = r.leaf.tabs[r.leaf.active], el = element(app);
+    shown.add(app);
+    const lifted = drag && drag.moved && drag.app === app;
+    el.classList.toggle("on", app === focused);
+    if (!lifted || drag.plan) put(el, r);
+    fillWindow(el, r.leaf.tabs, r.leaf.active, lifted && drag.plan && drag.plan.zone === "center");
+  }
+  for (const [app, el] of els) el.style.visibility = shown.has(app) || (drag && drag.app === app) ? "visible" : "hidden";
+}
+function zoneAt(p, r) {
+  const x = (p.x - r.x) / r.w, y = (p.y - r.y) / r.h;
+  if (x > .3 && x < .7 && y > .3 && y < .7) return "center";
+  return [["left", x], ["right", 1 - x], ["top", y], ["bottom", 1 - y]].sort((a, b) => a[1] - b[1])[0][0];
+}
+const point = e => { const r = desk.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+desk.addEventListener("pointerdown", e => {
+  const win = e.target.closest(".win");
+  if (!win || drag) return;
+  const tab = e.target.closest("[data-tab]"), app = tab ? tab.dataset.tab : win.dataset.app, p = point(e);
+  drag = { app, start: p, moved: false, plan: null, box: { x: win.offsetLeft, y: win.offsetTop, w: win.offsetWidth, h: win.offsetHeight } };
+  desk.setPointerCapture(e.pointerId);
+});
+desk.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const p = point(e);
+  if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < 6) return;
+  const own = leafOf(root, drag.app);
+  if (!drag.moved) { drag.moved = true; focused = drag.app; fillWindow(element(drag.app), [drag.app], 0); element(drag.app).classList.add("lifted"); }
+  // Targets are the tiles as they were before the drag, so the preview does not flicker.
+  const over = layout(root, bounds()).find(r => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+  let plan = null;
+  if (over) {
+    const zone = zoneAt(p, over), others = over.leaf.tabs.filter(t => t !== drag.app);
+    if (others.length && !(over.leaf === own && zone === "center")) plan = { zone, tree: drop(root, drag.app, others[0], zone) };
+  }
+  drag.plan = plan;
+  const el = element(drag.app);
+  el.classList.toggle("snapped", !!plan);
+  if (plan) draw(plan.tree);
+  else { draw(remove(copy(root), drag.app) || root); fillWindow(el, [drag.app], 0); put(el, { ...drag.box, x: drag.box.x + p.x - drag.start.x, y: drag.box.y + p.y - drag.start.y }); }
+  el.style.visibility = "visible"; el.classList.add("on");
+});
+function release(commit) {
+  if (!drag) return;
+  const { app, plan, moved } = drag, el = element(app);
+  drag = null;
+  el.classList.remove("lifted", "snapped");
+  if (!moved) { const l = leafOf(root, app); l.active = l.tabs.indexOf(app); focused = app; }
+  else if (commit && plan) {
+    root = plan.tree;
+    hint.textContent = plan.zone === "center" ? "That made a tab. Click it to switch, or drag it out again." : "That split the space. Now try the middle of a window.";
+  }
+  draw();
+}
+desk.addEventListener("pointerup", () => release(true));
+desk.addEventListener("pointercancel", () => release(false));
+addEventListener("keydown", e => { if (e.key === "Escape") release(false); });
+addEventListener("resize", () => draw());
+
+document.getElementById("add").addEventListener("click", () => {
+  const open = leaves(root).flatMap(l => l.tabs), next = apps.find(a => !open.includes(a[0]));
+  if (!next) { hint.textContent = "That is all the apps this little Mac has."; return; }
+  // Like mypetil: the new window halves the focused one along its longer side.
+  const r = layout(root, bounds()).find(r => r.leaf.tabs.includes(focused));
+  root = replace(root, r.leaf, split(r.w > r.h ? "x" : "y", r.leaf, leaf(next[0])));
+  focused = next[0];
+  hint.textContent = "The new window took half of the active one.";
+  draw();
+});
+function start() { root = split("x", leaf("Browser"), split("y", leaf("Notes"), leaf("Terminal")), 0.56); focused = "Browser"; draw(); }
+document.getElementById("reset").addEventListener("click", start);
+start();
+</script>
+</body>
+</html>

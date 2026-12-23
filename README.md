@@ -1,84 +1,70 @@
-# mypetil
+<p align="center"><img src="docs/images/icon.png" width="128" alt=""></p>
 
-Ein Tiling-Window-Manager für macOS mit Fensterleiste am linken Bildschirmrand, Maus-Drag-and-Drop und Tabs.
+<h1 align="center">mypetil</h1>
 
-## Funktionen
+<p align="center">Windows that fall into place: a tiling window manager for macOS you use with the mouse.</p>
 
-- **Automatisches Tiling (BSP):** Ein neues Fenster halbiert das fokussierte Fenster, und zwar entlang der längeren Seite.
-- **⌥ + Linksklick-Ziehen** verschiebt ein Fenster. Eine Vorschau des Fensters (Icon und Titel, mit Fokus-Rahmen) klebt an der Maus und springt auf die Zielfläche, sobald man über einem Fenster ist. Alle gekachelten Fenster werden dabei als Vorschau mit Icon und Titel gezeigt, und zwar in der Größe, die sie nach dem Ablegen hätten. Tab-Gruppen zeigen in der Vorschau ihre Tabs. Eine Live-Vorschau des Fensterinhalts gibt es bewusst nicht.
-  - Loslassen auf der linken, rechten, oberen oder unteren Hälfte eines Fensters halbiert dessen Platz.
-  - Loslassen in der Mitte fügt das Fenster als **Tab** hinzu.
-  - Funktioniert auch über Bildschirmgrenzen hinweg und mit schwebenden Fenstern (die dabei gekachelt werden).
-  - <kbd>Esc</kbd> bricht den Vorgang ab.
-- **⌥ + Rechtsklick-Ziehen** ändert die Größe. Das Fenster ist dafür in Drittel eingeteilt: In einem Eckfeld bewegt sich die Ecke, in einem Kantenfeld die Kante und im Mittelfeld die nächste Ecke. Während des Ziehens sieht man wie beim Verschieben nur Vorschauen mit Icon und Titel: das Fenster selbst mit Fokus-Rahmen in seiner neuen Größe und alle anderen Fenster so, wie sie danach wären. Umsortiert wird erst beim Loslassen.
-- **Normales Ziehen an Titelleiste oder Fensterrand** (ohne ⌥) übernimmt mypetil bei gekachelten Fenstern: Es verhält sich genau wie ⌥-Ziehen bzw. ⌥-Rechtsklick-Ziehen, mit denselben Vorschauen. Schwebende Fenster bewegen sich ganz normal, der Fokus-Rahmen folgt dabei direkt der Maus.
-- **Maximieren** per ⌃⌥M, Doppelklick auf die Titelleiste, ⌥-Klick auf den grünen Knopf oder über das Kontextmenü der Seitenleiste: Das Fenster füllt dann die Kachelfläche. **Natives Vollbild** nimmt das Fenster aus dem Layout, und Seitenleiste und Overlays bleiben dort ausgeblendet.
-- **Tabs:** Ein Tab lässt sich anklicken, über das × schließen oder herausziehen (dafür braucht es kein ⌥). Tabs werden nie verschachtelt. Ein herausgezogenes Tab wird wieder zu einem normalen Fenster, und eine Gruppe mit nur noch einem Fenster verliert ihre Tab-Leiste.
-- **Fokus-Rahmen** um das aktive Fenster, abschaltbar.
-- **Mindestgrößen werden respektiert:** Wenn ein Fenster auch nach einem zweiten Versuch nicht kleiner werden will, merkt sich mypetil diese Größe und vergibt den Platz neu. Passt die Summe aller Mindestgrößen nicht auf den Bildschirm, wird der Platz proportional verteilt.
-- **Desktops (Spaces):** Jeder Desktop hat auf jedem Bildschirm sein eigenes Layout. Fenster anderer Desktops stehen in der Seitenleiste, auch direkt nach dem Start (sie werden wie bei yabai über ihre AX-Elemente gefunden).
-- **Beim Start bleibt alles, wo es ist:** mypetil liest die aktuelle Anordnung der Fenster und baut daraus das Layout nach, mit Teilungen, Verhältnissen und Tab-Gruppen (Fenster mit gleichem Rahmen). Gespeichert wird dafür nichts. Liegen Fenster wild übereinander, werden sie nach ihrer Lage getrennt.
-- **Seitenleiste** am linken Rand jedes Bildschirms im Stil einer Finder-Seitenleiste. Sie zeigt alle Fenster mit Icon, Titel und App und stellt Tab-Gruppen eingerückt dar. Die Breite lässt sich an der rechten Kante ziehen, statt des Systemmaterials ist eine eigene Hintergrundfarbe möglich. Ein Klick fokussiert das Fenster, ein Rechtsklick öffnet ein Kontextmenü, und das Zahnrad unten öffnet die **Einstellungen**.
+Every new window gets its own tile, and the others make room. Drop a window on the edge of another one to split its space, or in the middle to put both behind each other as tabs. A sidebar lists every window, including those on other desktops.
 
-## Tastenkürzel
+Requires macOS 14 or later, on Apple silicon or Intel. English and German.
 
-| Kürzel | Aktion |
+## Install
+
+Download the disk image from the [releases](https://github.com/sonovice/mypetil/releases), drag mypetil to *Applications* and open it. An introduction explains the first steps and the one permission it needs: macOS lets an app move other apps' windows only if you allow it under *System Settings → Privacy & Security → Accessibility*.
+
+mypetil lives in the menu bar and has no Dock icon.
+
+## Mouse
+
+| Gesture | Effect |
 |---|---|
-| ⌃⌥ G | Fokussiertes Fenster schweben lassen / kacheln |
-| ⌃⌥ M | Fokussiertes Fenster maximieren / zurück (füllt die Kachelfläche, kein Vollbild) |
-| ⌃⌥ + Buchstabe/Ziffer | Eigene Kürzel: App, Ordner oder Datei öffnen (wie mit skhd) |
+| <kbd>⌥</kbd> + drag | Move a window. Drop it on an edge to split, in the middle to add it as a tab. |
+| <kbd>⌥</kbd> + right-button drag | Resize. Grab a corner region to move the corner, a side region to move that side. |
+| Drag a title bar or window edge | The same, without a key. |
+| Click, drag or close a tab | Switch to it, take the window out of the group, close the window. |
+| Double-click a title bar | Maximize within the tiling area, or restore. |
+| <kbd>Esc</kbd> while dragging | Cancel. |
 
-Die eigenen Kürzel legst du in den Einstellungen unter „Tastatur“ an. In der `config.json` stehen sie unter `launchers`, zum Beispiel `{"key": "t", "path": "/Applications/Ghostty.app", "newInstance": true}`. Mit `newInstance` wird die App erneut gestartet, etwa für ein weiteres Terminalfenster. Alles andere wird mit der Maus bedient.
+While you drag, every window is shown as a preview in the size it will have. Nothing moves until you let go. If another app needs <kbd>⌥</kbd>, choose a different key in the settings.
 
-## Bauen und starten
+## Keyboard
 
-```sh
-./scripts/bundle.sh          # erzeugt build/mypetil.app
-open build/mypetil.app
-```
-
-Beim ersten Start fragt macOS nach der **Bedienungshilfen**-Berechtigung (Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen). Sobald sie erteilt ist, startet mypetil von selbst. Das Skript signiert mit deinem „Apple Development“-Zertifikat, damit die Berechtigung auch nach einem Neubau gültig bleibt. Mit `MYPETIL_SIGN_IDENTITY` lässt sich ein anderes Zertifikat wählen. Ohne Zertifikat wird ad-hoc signiert, und dann muss die Berechtigung nach jedem Neubau neu gesetzt werden.
-
-Zum Entwickeln geht auch `xcrun swift run`. Die Berechtigung gilt dann für das Terminal. Tests laufen mit `xcrun swift test`.
-
-> Hinweis: Mit `xcrun` wird die Xcode-Toolchain verwendet. Eine per swiftly installierte Toolchain passt nicht zum macOS-SDK von Xcode.
-
-## Einstellungen
-
-Die Einstellungen öffnest du über das Zahnrad in der Seitenleiste oder über ⌘, im Menüleisten-Symbol. Dort lassen sich Abstände, Fokus-Rahmen, Breite und Farbe der Seitenleiste, Höhe der Tab-Leiste, Größe der Tab-Zone, schwebende Apps und der Start bei der Anmeldung festlegen. Änderungen wirken sofort.
-
-Gespeichert wird alles in `~/.config/mypetil/config.json`.
-
-## Architektur
-
-```
-Sources/MypetilCore/      reine Layout-Logik, ohne AppKit, vollständig getestet
-  LayoutTree.swift          Binärbaum: Splits (Achse + Ratio) und Tab-Gruppen als Blätter
-  Inference.swift           Layout aus vorhandenen Fensterpositionen ableiten (beim Start)
-  Geometry.swift            Drop-Zonen, Resize-Kanten
-Sources/mypetil/
-  WindowManager.swift       Zustand und Orchestrierung: AX-Events → Baum → Fensterrahmen
-  InputController.swift     CGEvent-Tap: ⌥-Drag, ⌥-Resize, Tab-Klicks, Tastenkürzel
-  Launcher.swift            ⌃⌥ + Taste öffnet App, Ordner oder Datei
-  Spaces.swift              Desktops (lesende SkyLight-Abfragen)
-  AX/                       Accessibility-Wrapper und AXObserver je App
-  UI/                       Seitenleiste, Tab-Leisten, Overlays, Fokus-Rahmen, Einstellungen
-```
-
-Der Baum speichert nur die **Absicht**, also Split-Achsen, Ratios und die Reihenfolge der Tabs. Die konkreten Rechtecke berechnet `layout(in:minSizes:)` bei jedem Durchlauf neu. Dabei setzen sich die Mindestgrößen gegenüber den Ratios durch. Schließt man das Fenster, das die Mindestgröße erzwungen hat, gilt wieder das gewünschte Verhältnis.
-
-### Ideen aus anderen Projekten
-
-| Idee | Vorbild |
+| Shortcut | Effect |
 |---|---|
-| BSP-Tiling, neues Fenster halbiert das fokussierte; Fenster-IDs über `_AXUIElementGetWindow` | [yabai](https://github.com/koekeishiya/yabai) |
-| Kein SIP-Deaktivieren und keine privaten Spaces-APIs; inaktive Tabs werden in die Bildschirmecke geparkt statt minimiert | [AeroSpace](https://github.com/nikitabobko/AeroSpace) |
-| Drag & Drop mit Zonen: Rand teilt, Mitte erzeugt einen Tab | [FancyWM](https://github.com/FancyWM/fancywm), [Pop Shell](https://github.com/pop-os/shell) |
-| `AXEnhancedUserInterface` beim Verschieben aus, gegen träge Animationen | yabai / Amethyst |
-| ⌥ + Rechtsklick-Resize mit Ecken und Kanten | i3 / bspwm / yabai |
+| <kbd>⌃⌥</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Focus the window next to this one, also across displays |
+| <kbd>⌃⌥⇧</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Swap it with its neighbor, or send it to the next display |
+| <kbd>⌃⌥</kbd> <kbd>⇥</kbd> / <kbd>⌃⌥⇧</kbd> <kbd>⇥</kbd> | Next / previous tab |
+| <kbd>⌃⌥</kbd> <kbd>M</kbd> | Maximize / restore |
+| <kbd>⌃⌥</kbd> <kbd>G</kbd> | Float / tile |
+| <kbd>⌃⌥</kbd> <kbd>R</kbd> | Rotate the split |
+| <kbd>⌃⌥</kbd> <kbd>0</kbd> | Make tiles equal |
+| <kbd>⌃⌥⇧</kbd> <kbd>S</kbd> | Show / hide the sidebar |
+| <kbd>⌃⌥⇧</kbd> <kbd>P</kbd> | Pause / resume tiling |
 
-## Bekannte Einschränkungen / nächste Schritte
+All of them can be changed. Under *Settings → Open apps* you can add shortcuts that open an app, folder or file.
 
-- Ob ein Klick in der Seitenleiste auf ein Fenster eines anderen Desktops dorthin wechselt, hängt von der macOS-Einstellung „Beim Wechseln zu einer App einen Space mit offenen Fenstern auswählen“ ab.
-- AX-Aufrufe laufen auf dem Main-Thread. Eine hängende App kann mypetil deshalb kurz ausbremsen. Ein Thread pro App wäre der nächste Schritt.
-- Die Mindestgrößen werden aus dem Verhalten der Fenster gelernt, denn macOS hat dafür keine öffentliche API. Beim ersten Platzieren kann ein Fenster deshalb kurz zu groß sein.
+## Good to know
+
+- **Your arrangement survives a restart.** mypetil reads where the windows are and builds the layout from that.
+- **Every desktop and every display has its own layout.**
+- **Minimum sizes are respected.** macOS does not tell what the smallest size of a window is, so mypetil learns it: the first time, a window may be too large for its tile for a moment.
+- **Dialogs and windows of fixed size float.** You can add apps to *Exceptions* that should never be tiled.
+- **Full screen** is left alone: such a window has its desktop to itself, without a sidebar.
+- **Desktop widgets** below the sidebar are covered by it, because macOS does not let apps reserve space there. Move them, or put the sidebar on the right.
+- **Clicking a window on another desktop** in the sidebar takes you there if *System Settings → Desktop & Dock → When switching to an application, switch to a Space with open windows* is on.
+
+The settings are stored in `~/.config/mypetil/config.json`.
+
+## Privacy
+
+mypetil uses the titles, positions and sizes of your windows to arrange them. It does not read their contents, record your screen or store any of this. It listens to the keyboard only to recognize its own shortcuts.
+
+The only network connection is the daily look for a new version, a plain request to GitHub. You can switch it off in the settings.
+
+## Uninstall
+
+Quit mypetil from the menu bar and move it to the trash. To remove the settings too, delete `~/.config/mypetil`.
+
+## Development
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how mypetil works, how to build it and how to make a release.
