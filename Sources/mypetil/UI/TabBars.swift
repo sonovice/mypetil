@@ -48,29 +48,22 @@ struct TabHit {
 /// handled by the mouse event tap so a tab can be dragged out like a window.
 @MainActor
 final class TabBarController {
-    private var panels: [(panel: ChromePanel, host: NSHostingView<TabStripView>)] = []
+    private var pool: [(chrome: Chrome, host: NSHostingView<TabStripView>)] = []
     private var strips: [TabStrip] = []
 
     func show(_ newStrips: [TabStrip]) {
         strips = newStrips
-        while panels.count < strips.count {
-            let panel = ChromePanel(level: .normal, clickThrough: true)
+        while pool.count < strips.count {
             let host = NSHostingView(rootView: TabStripView(strip: nil))
-            panel.contentView = host
-            panels.append((panel, host))
+            pool.append((Chrome(host, level: .normal, clickThrough: true), host))
         }
-        for (i, entry) in panels.enumerated() {
+        for (i, entry) in pool.enumerated() {
             if i < strips.count {
                 entry.host.rootView = TabStripView(strip: strips[i])
-                entry.panel.setAXFrame(strips[i].panelFrame)
                 // Below the window, which covers the extended background.
-                if let active = strips[i].tabs.first(where: \.isActive)?.window.id {
-                    entry.panel.order(below: active)
-                } else {
-                    entry.panel.orderFrontRegardless()
-                }
+                entry.chrome.show(at: strips[i].panelFrame, below: strips[i].tabs.first(where: \.isActive)?.window.id)
             } else {
-                entry.panel.orderOut(nil)
+                entry.chrome.hide()
             }
         }
     }

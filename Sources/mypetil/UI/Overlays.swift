@@ -30,7 +30,7 @@ struct OverlayItem: Equatable {
 /// Shows gesture previews: frames only, no live window content, so dragging stays instant.
 @MainActor
 final class OverlayController {
-    private var pool: [(panel: ChromePanel, host: NSHostingView<OverlayItemView>)] = []
+    private var pool: [Tile] = []
     private var shown: [OverlayItem] = []
     /// Corner radius of app windows, so previews have the same shape as the windows.
     var cornerRadius: CGFloat = 10
@@ -39,20 +39,16 @@ final class OverlayController {
         guard items != shown else { return }
         shown = items
         while pool.count < items.count {
-            let panel = ChromePanel(level: .popUpMenu, clickThrough: true)
-            let host = NSHostingView(rootView: OverlayItemView(item: nil, cornerRadius: 0))
-            panel.contentView = host
-            pool.append((panel, host))
+            pool.append(Tile())
         }
         // Lower styles first so the target ends up on top.
         let ordered = items.sorted { $0.style.zOrder < $1.style.zOrder }
         for (i, entry) in pool.enumerated() {
             if i < ordered.count {
                 entry.host.rootView = OverlayItemView(item: ordered[i], cornerRadius: cornerRadius)
-                entry.panel.setAXFrame(ordered[i].frame)
-                entry.panel.orderFrontRegardless()
+                entry.chrome.show(at: ordered[i].frame)
             } else {
-                entry.panel.orderOut(nil)
+                entry.chrome.hide()
             }
         }
     }
@@ -65,26 +61,29 @@ final class OverlayController {
     // MARK: Ghost
 
     /// The dragged window's preview tile: glued to the mouse, then snapped onto its landing spot.
-    private lazy var ghost: (panel: ChromePanel, host: NSHostingView<OverlayItemView>) = {
-        let panel = ChromePanel(level: .popUpMenu, clickThrough: true)
-        let host = NSHostingView(rootView: OverlayItemView(item: nil, cornerRadius: 0))
-        panel.contentView = host
-        return (panel, host)
-    }()
+    private lazy var ghost = Tile()
 
     /// - Parameter translucent: For a window being dragged, so what lies below stays visible.
     func showGhost(_ item: OverlayItem, animated: Bool, translucent: Bool = false) {
-        let (panel, host) = ghost
-        panel.alphaValue = translucent ? 0.7 : 1
+        let host = ghost.host
+        ghost.chrome.opacity = translucent ? 0.7 : 1
         if host.rootView.item?.style != item.style || host.rootView.item?.tabs != item.tabs
             || host.rootView.item?.activeIndex != item.activeIndex {
             host.rootView = OverlayItemView(item: item, cornerRadius: cornerRadius)
         }
-        panel.setAXFrame(item.frame, animated: animated && panel.isVisible)
-        panel.orderFrontRegardless()
+        ghost.chrome.show(at: item.frame, animated: animated)
     }
 
-    func hideGhost() { ghost.panel.orderOut(nil) }
+    func hideGhost() { ghost.chrome.hide() }
+
+    /// One preview rectangle on screen.
+    @MainActor
+    private struct Tile {
+        let host = NSHostingView(rootView: OverlayItemView(item: nil, cornerRadius: 0))
+        let chrome: Chrome
+
+        init() { chrome = Chrome(host, level: .popUpMenu, clickThrough: true) }
+    }
 }
 
 private extension OverlayItem.Style {
@@ -167,14 +166,14 @@ struct OverlayItemView: View {
 /// dragged with ⌥ it travels with the mouse and snaps onto the landing spot.
 @MainActor
 final class FocusBorder {
-    private let panel = ChromePanel(level: .normal, clickThrough: true)
+    private let chrome: Chrome
     private let ring = RingView()
     /// The ring's distance to the panel's edges: leading, top, trailing, bottom.
     private let insets: [NSLayoutConstraint]
 
     init() {
         let container = NSView()
-        panel.contentView = container
+        chrome = Chrome(container, level: .normal, clickThrough: true)
         container.addSubview(ring)
         ring.translatesAutoresizingMaskIntoConstraints = false
         insets = [
@@ -198,11 +197,10 @@ final class FocusBorder {
         let margins = [exact.minX - outer.minX, exact.minY - outer.minY,
                        outer.maxX - exact.maxX, outer.maxY - exact.maxY]
         for (constraint, margin) in zip(insets, margins) { constraint.constant = margin }
-        panel.setAXFrame(outer, animated: animated && panel.isVisible)
-        if let window { panel.order(below: window) } else { panel.orderFrontRegardless() }
+        chrome.show(at: outer, animated: animated, below: window)
     }
 
-    func hide() { panel.orderOut(nil) }
+    func hide() { chrome.hide() }
 }
 
 /// A layer border: it follows the view's size on its own, also during frame animations.

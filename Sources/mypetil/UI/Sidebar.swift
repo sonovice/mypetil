@@ -68,7 +68,7 @@ final class SidebarController {
     private var edge = SidebarEdge.left
 
     private struct Sidebar {
-        let panel: ChromePanel
+        let chrome: Chrome
         let background: SidebarBackground
         let model: SidebarModel
         let handle: SidebarResizeHandle
@@ -89,15 +89,14 @@ final class SidebarController {
             sidebar.background.edge = edge
             sidebar.background.cornerRadius = config.windowCornerRadius
             sidebar.background.fill = color
-            sidebar.panel.setAXFrame(ws.sidebarFrame)
-            sidebar.panel.orderFrontRegardless()
+            sidebar.chrome.show(at: ws.sidebarFrame)
         }
     }
 
     func removeAll() { sidebars.keys.forEach(remove) }
 
     private func remove(_ id: CGDirectDisplayID) {
-        sidebars.removeValue(forKey: id)?.panel.orderOut(nil)
+        sidebars.removeValue(forKey: id)?.chrome.hide()
         frames[id] = nil
     }
 
@@ -107,7 +106,7 @@ final class SidebarController {
             guard var frame = frames[id] else { continue }
             if edge == .right { frame.origin.x = frame.maxX - width }
             frame.size.width = width
-            sidebar.panel.setAXFrame(frame)
+            sidebar.chrome.move(to: frame)
         }
     }
 
@@ -121,7 +120,6 @@ final class SidebarController {
     private func makeSidebar() -> Sidebar {
         let model = SidebarModel()
         model.actions = actions
-        let panel = ChromePanel(level: .floating, clickThrough: false)
         let background = SidebarBackground()
         let host = FirstClickHostingView(rootView: SidebarView(model: model))
         host.autoresizingMask = [.width, .height]
@@ -129,9 +127,8 @@ final class SidebarController {
         let handle = SidebarResizeHandle()
         handle.onResize = { [weak self] width, final in self?.actions.resize(width, final) }
         background.addSubview(handle)
-        panel.contentView = background
         host.frame = background.bounds
-        return Sidebar(panel: panel, background: background, model: model, handle: handle)
+        return Sidebar(chrome: Chrome(background, level: .floating, clickThrough: false), background: background, model: model, handle: handle)
     }
 }
 
