@@ -105,6 +105,7 @@ extension WindowManager {
             }
         }
         spaceNumbers = numbers
+        followSpaces { Spaces.displayID(of: $0, in: spaceDisplays) }
 
         let screens = NSScreen.screens
         workspaces = screens.map { screen in
@@ -123,10 +124,7 @@ extension WindowManager {
             || (numbers[key.spaceID] == nil && key.spaceID != 0) {
             allWorkspaces[key] = nil
             for id in orphan.tree.windows {
-                if let w = windows[id], let home = homeWorkspace(of: w) ?? workspaces.first {
-                    home.tree.insert(id, near: nil, bounds: home.tilingBounds, minSizes: minSizes,
-                                     options: config.layoutOptions)
-                }
+                if let w = windows[id], let home = homeWorkspace(of: w) ?? workspaces.first { add(id, to: home) }
             }
         }
         targetFrames.removeAll()
@@ -135,6 +133,29 @@ extension WindowManager {
             ? workspaces.filter { !fullScreenSpaces.contains($0.key.spaceID) } : []
         sidebars.sync(sidebarWorkspaces, config: config)
         setNeedsLayout()
+    }
+
+    /// Desktops move to another display when one is connected or disconnected. Their layouts go
+    /// with them; left behind, they would no longer belong to any desktop the user can see.
+    /// - Parameter display: The display a Space is on now; nil if unknown.
+    func followSpaces(display: (Spaces.ID) -> CGDirectDisplayID?) {
+        for (key, ws) in allWorkspaces {
+            guard let displayID = display(key.spaceID), displayID != key.displayID else { continue }
+            allWorkspaces[key] = nil
+            // Parked tabs sit in a corner of the old display: park them again on the new one.
+            parkedTabs.subtract(ws.tree.windows)
+            let newKey = WorkspaceKey(displayID: displayID, spaceID: key.spaceID)
+            if let existing = allWorkspaces[newKey], !existing.tree.isEmpty {
+                ws.tree.windows.filter { !existing.tree.contains($0) }.forEach { add($0, to: existing) }
+            } else {
+                ws.key = newKey
+                allWorkspaces[newKey] = ws
+            }
+        }
+    }
+
+    private func add(_ id: CGWindowID, to ws: Workspace) {
+        ws.tree.insert(id, near: nil, bounds: ws.tilingBounds, minSizes: minSizes, options: config.layoutOptions)
     }
 
     /// Switching desktops: show that desktop's layout, adopt windows we have not seen yet

@@ -37,7 +37,8 @@ struct WorkspaceKey: Hashable {
 
 /// One Space on one display: its geometry and its layout tree.
 final class Workspace {
-    let key: WorkspaceKey
+    /// Changes when macOS hands the desktop over to another display (see `followSpaces`).
+    var key: WorkspaceKey
     var displayID: CGDirectDisplayID { key.displayID }
     /// Desktop number as shown by Mission Control.
     var spaceNumber = 0

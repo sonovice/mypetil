@@ -24,6 +24,8 @@ final class WindowManager {
     /// Apps being connected to in the background, and those with news in the meantime.
     var connecting: Set<pid_t> = []
     var rescan: Set<pid_t> = []
+    /// The next attempt to reach apps that could not be reached yet.
+    var retries: [pid_t: DispatchWorkItem] = [:]
     var hiddenApps: Set<pid_t> = []
     /// Windows in native full screen; they live in their own Space, outside our layout.
     var fullScreen: Set<CGWindowID> = []
@@ -134,7 +136,7 @@ final class WindowManager {
         inferLayouts()
         if let front = NSWorkspace.shared.frontmostApplication { updateFocus(front.processIdentifier) }
         layoutNow()
-        discoverWindowsOnOtherDesktops()
+        discoverWindowsOnOtherDesktops(of: Set(observers.keys))
     }
 
     private func subscribe(_ center: NotificationCenter, _ name: Notification.Name,
@@ -232,7 +234,8 @@ final class WindowManager {
     /// Windows on other desktops are invisible to `kAXWindowsAttribute`, so at start they would
     /// be missing from the sidebar until their desktop is visited. They are found in the
     /// background and arranged from where they are, like the windows on screen.
-    func discoverWindowsOnOtherDesktops() {
+    /// - Parameter pids: Apps that are already connected; later ones get their turn when they are.
+    func discoverWindowsOnOtherDesktops(of pids: Set<pid_t>) {
         let visibleSpaces = Set(workspaces.map(\.key.spaceID))
         let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
@@ -240,7 +243,7 @@ final class WindowManager {
         for info in list {
             guard (info[kCGWindowLayer as String] as? Int) == 0,
                   let id = info[kCGWindowNumber as String] as? CGWindowID, windows[id] == nil,
-                  let pid = info[kCGWindowOwnerPID as String] as? pid_t, observers[pid] != nil,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
                   let space = Spaces.space(of: id), !visibleSpaces.contains(space) else { continue }
             wanted[pid, default: []].insert(id)
         }
@@ -296,6 +299,7 @@ final class WindowManager {
         let pid = app.processIdentifier
         guard !isStopped, app.activationPolicy == .regular, pid != getpid(), !app.isTerminated,
               observers[pid] == nil, connecting.insert(pid).inserted else { return }
+        retries.removeValue(forKey: pid)?.cancel()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let start = ContinuousClock.now
             let observer = AppObserver(pid: pid)
@@ -314,16 +318,32 @@ final class WindowManager {
                         if app.isHidden { self.hiddenApps.insert(pid) }
                         self.adopt(windows.new, pid: pid)
                         if needsRescan { self.scan(pid) }
-                    } else if attempt < 9 {
-                        // Freshly launched or not answering: try again, less and less often.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + min(0.2 * Double(1 << attempt), 10)) { [weak self] in
-                            self?.observe(app, attempt: attempt + 1)
-                        }
+                        if !self.isStarting { self.discoverWindowsOnOtherDesktops(of: [pid]) }
+                    } else if !app.isTerminated {
+                        self.retry(app, afterAttempt: attempt)
                     }
                     if self.isStarting, self.awaited.remove(pid) != nil, self.awaited.isEmpty { self.arrangeFoundWindows() }
                 }
             }
         }
+    }
+
+    /// Freshly launched or not answering: tries again, less and less often. Never gives up,
+    /// because without Accessibility the app's windows stay outside of the layout.
+    private func retry(_ app: NSRunningApplication, afterAttempt attempt: Int) {
+        let pid = app.processIdentifier
+        let delay = min(0.2 * pow(2, Double(attempt)), 30)
+        if attempt == 7 {
+            Log.windows.notice("""
+                \(app.bundleIdentifier ?? "pid \(pid)", privacy: .public) (\(pid)) still cannot be reached through \
+                Accessibility; restarting it may be the only cure
+                """)
+        }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.observe(app, attempt: attempt + 1) }
+        }
+        retries[pid] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     /// Syncs our window list for one app with what Accessibility reports, in the background.
@@ -382,6 +402,7 @@ final class WindowManager {
     func forgetApp(_ pid: pid_t) {
         windows.values.filter { $0.pid == pid }.map(\.id).forEach(forget)
         observers[pid] = nil
+        retries.removeValue(forKey: pid)?.cancel()
         hiddenApps.remove(pid)
         setNeedsLayout()
     }

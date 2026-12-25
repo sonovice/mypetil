@@ -178,6 +178,12 @@ final class ConfigStore {
         config.save()   // persists migrations and gives users a file to edit
     }
 
+    /// Starts from `config` without touching the user's file. For tests.
+    init(_ config: Config) {
+        isFirstRun = false
+        self.config = config
+    }
+
     /// Back to the defaults, except for what the user entered item by item.
     func reset() {
         var new = Config()

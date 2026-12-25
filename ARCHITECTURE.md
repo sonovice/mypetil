@@ -28,6 +28,8 @@ docs/                       the website (index.html)
 - Connecting to an app and listing its windows happens in the background, one queue per app.
 - An app that let a call time out is left alone until it answers a probe (`UnresponsiveApps`).
 
+**Layouts belong to desktops, not displays.** macOS moves desktops between displays when one is connected or disconnected; `followSpaces` moves their layouts along.
+
 **Chrome never takes the focus.** Sidebar, tab strips and previews are non-activating panels. Tab strips and the focus border sit directly below the window they belong to, so floating windows stay on top. All of it is shown through `Chrome` (Panels.swift), which replaces a panel that macOS has tied to a single desktop; such a panel would stay invisible everywhere else.
 
 **Apps apply frames late or not at all.** `verify` looks again a moment later, tries twice, and then learns the minimum size or centers the window in its tile.
