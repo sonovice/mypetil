@@ -114,6 +114,12 @@ private struct LayoutPane: View {
                 ValueSlider(value: $store.config.centerZoneFraction, range: 0.2...0.8, step: 0.05, unit: "%", scale: 100)
                 Hint("The middle part of a window where a dropped window becomes a tab.")
             }
+            SettingsDivider()
+            SettingsRow("Maximized window:") {
+                Toggle("Stay maximized when switching windows", isOn: $store.config.staysMaximized)
+                Hint("The window you switch to fills the space as well, until you restore it.")
+                if let shortcut = store.config.shortcuts[.toggleZoom] { Hint("Shortcut: \(shortcut.symbols)") }
+            }
         }
     }
 }

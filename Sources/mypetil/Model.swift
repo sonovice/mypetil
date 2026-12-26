@@ -47,7 +47,8 @@ final class Workspace {
     /// The layout as derived from the windows' positions at start, to tell whether it was
     /// changed since.
     var inferredLayout: LayoutResult?
-    /// A maximized window: covers the whole tiling area on top of the other tiles.
+    /// A maximized window: covers the whole tiling area on top of the other tiles
+    /// (see WindowManager+Maximize.swift).
     var zoomed: CGWindowID?
     /// Full display frame (AX coordinates).
     private(set) var screenFrame: CGRect = .zero

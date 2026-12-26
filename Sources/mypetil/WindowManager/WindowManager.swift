@@ -158,10 +158,10 @@ final class WindowManager {
         settleWork.values.forEach { $0.cancel() }
         AppObserver.sink = nil
         store.onChange = nil
-        // A maximized window would look like one more overlapping window to the next start.
+        // Maximized windows would look like overlapping windows or tabs to the next start.
         for ws in allWorkspaces.values {
-            if let id = ws.zoomed, let w = windows[id], let tile = ws.layout.group(containing: id) {
-                setFrame(w, tile.windowFrame)
+            for g in ws.layout.groups where isMaximized(g.activeWindow, on: ws) {
+                if let w = windows[g.activeWindow] { setFrame(w, g.windowFrame) }
             }
         }
         restoreParkedWindows()

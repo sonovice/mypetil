@@ -131,7 +131,7 @@ extension WindowManager {
     func beginResize(_ id: CGWindowID, at point: CGPoint, edges grabbed: ResizeEdges? = nil) -> Bool {
         guard windows[id] != nil else { return false }
         let ws = workspace(containing: id)
-        if let ws, ws.zoomed == id {
+        if let ws, isMaximized(id, on: ws) {
             ws.zoomed = nil
             targetFrames.removeAll()
             setNeedsLayout()   // not here: this runs inside the event tap

@@ -81,6 +81,7 @@
 "Maximize / restore" = "Maximieren / zurück";
 "Maximize / restore window" = "Fenster maximieren / zurück";
 "Maximized" = "Maximiert";
+"Maximized window:" = "Maximiertes Fenster:";
 "Minimize" = "Minimieren";
 "Minimized or hidden" = "Minimiert oder ausgeblendet";
 "Mouse" = "Maus";
@@ -140,6 +141,7 @@
 "Split" = "Teilen";
 "Split the window’s space" = "Platz des Fensters teilen";
 "Start:" = "Start:";
+"Stay maximized when switching windows" = "Beim Fensterwechsel maximiert bleiben";
 "Step %lld of %lld" = "Schritt %lld von %lld";
 "Swap it with its neighbor" = "Mit dem Nachbarn tauschen";
 "Switch to window" = "Zum Fenster wechseln";
@@ -152,6 +154,7 @@
 "The left button moves a window, the right one resizes it. Choose another key if an app needs this one for itself." = "Die linke Taste verschiebt ein Fenster, die rechte ändert die Größe. Wähle eine andere Taste, wenn eine App diese selbst braucht.";
 "The middle part of a window where a dropped window becomes a tab." = "Der mittlere Teil eines Fensters, in dem ein abgelegtes Fenster zum Tab wird.";
 "The sidebar lists every window, including those on other desktops." = "Die Seitenleiste zeigt jedes Fenster, auch die auf anderen Desktops.";
+"The window you switch to fills the space as well, until you restore it." = "Auch das Fenster, zu dem du wechselst, füllt dann den Platz, bis du es zurücksetzt.";
 "Tile" = "Kacheln";
 "Tiles" = "Kacheln";
 "Title bar and edges:" = "Titelleiste und Ränder:";

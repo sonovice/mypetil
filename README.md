@@ -41,6 +41,8 @@ While you drag, every window is shown as a preview in the size it will have. Not
 | <kbd>⌃⌥⇧</kbd> <kbd>S</kbd> | Show / hide the sidebar |
 | <kbd>⌃⌥⇧</kbd> <kbd>P</kbd> | Pause / resume tiling |
 
+To work with one maximized window at a time, switch on *Settings → Layout → Stay maximized when switching windows*: whichever window you go to then fills the space, until you restore it.
+
 All of them can be changed. Under *Settings → Open apps* you can add shortcuts that open an app, folder or file.
 
 ## Good to know

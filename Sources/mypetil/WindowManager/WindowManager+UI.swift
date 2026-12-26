@@ -48,7 +48,7 @@ extension WindowManager {
     /// The window's actual frame; a window resting in its tile shares the border with its tab strip.
     func borderFrame(of w: ManagedWindow, actual known: CGRect? = nil) -> CGRect? {
         guard let actual = known ?? w.element.frame else { return nil }
-        if let ws = workspace(containing: w.id), ws.zoomed != w.id, let g = ws.layout.group(containing: w.id),
+        if let ws = workspace(containing: w.id), !isMaximized(w.id, on: ws), let g = ws.layout.group(containing: w.id),
            g.tabBarFrame != nil, actual.isClose(to: g.windowFrame, tolerance: 4) {
             return g.frame
         }

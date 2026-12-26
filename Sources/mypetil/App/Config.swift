@@ -16,6 +16,8 @@ struct Config: Codable, Equatable {
     /// Solid sidebar colour as "#RRGGBB"; nil keeps the translucent system material.
     var sidebarColor: String?
     var tabBarHeight: CGFloat = 36
+    /// While a window is maximized, any other one that gets the focus is maximized as well.
+    var staysMaximized = false
     /// Coloured frame around the focused window.
     var showFocusBorder = true
     var focusBorderWidth: CGFloat = 2.5
@@ -122,6 +124,7 @@ extension Config {
         sidebarWidth = try c.decodeIfPresent(CGFloat.self, forKey: .sidebarWidth) ?? d.sidebarWidth
         sidebarColor = try c.decodeIfPresent(String.self, forKey: .sidebarColor)
         tabBarHeight = try c.decodeIfPresent(CGFloat.self, forKey: .tabBarHeight) ?? d.tabBarHeight
+        staysMaximized = try c.decodeIfPresent(Bool.self, forKey: .staysMaximized) ?? d.staysMaximized
         showFocusBorder = try c.decodeIfPresent(Bool.self, forKey: .showFocusBorder) ?? d.showFocusBorder
         focusBorderWidth = try c.decodeIfPresent(CGFloat.self, forKey: .focusBorderWidth) ?? d.focusBorderWidth
         windowCornerRadius = try c.decodeIfPresent(CGFloat.self, forKey: .windowCornerRadius) ?? d.windowCornerRadius

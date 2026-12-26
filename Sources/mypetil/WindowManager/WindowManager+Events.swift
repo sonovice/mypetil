@@ -46,11 +46,7 @@ extension WindowManager {
         if let ws = workspace(containing: id) {
             // Focusing a parked tab (e.g. via Cmd-Tab) makes it the visible one.
             if ws.tree.activate(id) { setNeedsLayout() }
-            // Focusing another tile ends a maximized window's turn.
-            if let z = ws.zoomed, z != id {
-                ws.zoomed = nil
-                setNeedsLayout()
-            }
+            if passZoom(to: id, on: ws) { setNeedsLayout() }
         }
         setNeedsUI()
     }
@@ -116,10 +112,10 @@ extension WindowManager {
             moveByTitleBar(w, from: ws, to: destination)
             return
         }
-        if ws.zoomed == id {
+        if isMaximized(id, on: ws), byUser || !config.staysMaximized {
             // The user un-maximized (or otherwise changed) the maximized window.
             ws.zoomed = nil
-        } else if looksMaximized(actual, on: ws) {
+        } else if ws.zoomed == nil, looksMaximized(actual, on: ws) {
             // Title-bar double-click / ⌥-click on the green button.
             ws.zoomed = id
             w.element.perform(kAXRaiseAction)
@@ -153,11 +149,6 @@ extension WindowManager {
         targetFrames.removeAll()
         layoutNow()
         focus(w.id)
-    }
-
-    func looksMaximized(_ frame: CGRect, on ws: Workspace) -> Bool {
-        frame.width >= ws.tilingBounds.width * 0.97 && frame.height >= ws.tilingBounds.height * 0.97
-            && (ws.layout.groups.count > 1 || ws.tree.tabs(of: ws.layout.groups.first?.activeWindow ?? 0).count > 1)
     }
 
     /// Takes windows out of the layout while in native full screen. Returns true if handled.

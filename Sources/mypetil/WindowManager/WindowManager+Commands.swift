@@ -11,7 +11,7 @@ extension WindowManager {
         if hiddenApps.contains(w.pid) { w.app?.unhide() }
         if let ws = workspace(containing: id) {
             var changed = ws.tree.activate(id)
-            if let z = ws.zoomed, z != id { ws.zoomed = nil; changed = true }
+            if passZoom(to: id, on: ws) { changed = true }
             if changed { layoutNow() }
         }
         w.element.set(kAXMainAttribute, kCFBooleanTrue)
@@ -31,19 +31,6 @@ extension WindowManager {
         layoutNow()
     }
 
-    /// Maximizes a tiled window over its tiling area, or restores it (the focused window by default).
-    func toggleZoom(_ id: CGWindowID? = nil) {
-        guard let id = id ?? currentlyFocusedWindow, let ws = workspace(containing: id) else {
-            NSSound.beep()
-            return
-        }
-        ws.zoomed = ws.zoomed == id ? nil : id
-        ws.tree.activate(id)
-        targetFrames.removeAll()
-        layoutNow()
-        focus(id)
-    }
-
     // MARK: Keyboard navigation
 
     /// Focuses the tile next to the focused window, across displays if need be.
@@ -55,9 +42,9 @@ extension WindowManager {
         }
         if let next = ws.tree.neighbor(of: id, direction, in: ws.layout) {
             focus(next)
-        } else if ws.layout.group(containing: id) == nil, let tile = ws.layout.groups.first?.activeWindow {
+        } else if ws.layout.group(containing: id) == nil, let tile = ws.zoomed ?? ws.layout.groups.first?.activeWindow {
             focus(tile)   // from a floating window back to the tiles
-        } else if let next = workspace(direction, of: ws).flatMap({ entryTile(of: $0, coming: direction) }) {
+        } else if let next = workspace(direction, of: ws).flatMap({ $0.zoomed ?? entryTile(of: $0, coming: direction) }) {
             focus(next)
         } else {
             NSSound.beep()

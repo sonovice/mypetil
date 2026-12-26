@@ -63,7 +63,7 @@ extension WindowManager {
     func untileQuietly(_ id: CGWindowID) {
         if let ws = workspace(containing: id) {
             ws.tree.remove(id)
-            if ws.zoomed == id { ws.zoomed = nil }
+            replaceLostZoom(on: ws)
         }
         targetFrames[id] = nil
         expectedFrames[id] = nil
@@ -167,7 +167,7 @@ extension WindowManager {
             for id in ws.tree.windows {
                 guard let space = Spaces.space(of: id), space != ws.key.spaceID, let w = windows[id] else { continue }
                 ws.tree.remove(id)
-                if ws.zoomed == id { ws.zoomed = nil }
+                replaceLostZoom(on: ws)
                 parkedTabs.remove(id)
                 if isTileable(w) { tile(w) }
             }
@@ -192,20 +192,26 @@ extension WindowManager {
     }
 
     func apply(_ ws: Workspace) {
-        if let z = ws.zoomed, !ws.tree.isActiveTab(z) { ws.zoomed = nil }
+        replaceLostZoom(on: ws)
         ws.layout = ws.tree.layout(in: ws.tilingBounds, minSizes: minSizes, options: config.layoutOptions)
-        for g in ws.layout.groups {
+        for g in inOrderOfPlacement(ws.layout.groups, on: ws) {
             for (i, id) in g.windows.enumerated() {
                 guard let w = windows[id] else { continue }
                 if i != g.activeIndex {
                     park(w, on: ws)
-                } else if id == ws.zoomed {
-                    place(w, in: ws.tilingBounds)
                 } else {
-                    place(w, in: g.windowFrame)
+                    place(w, in: windowFrame(of: g, on: ws))
                 }
             }
         }
+    }
+
+    /// The maximized window grows first and the restored one shrinks last, so the other
+    /// windows change their size out of sight.
+    private func inOrderOfPlacement(_ groups: [GroupLayout], on ws: Workspace) -> [GroupLayout] {
+        let front = ws.zoomed ?? focusedID
+        let (top, rest) = (groups.filter { $0.activeWindow == front }, groups.filter { $0.activeWindow != front })
+        return ws.zoomed != nil ? top + rest : rest + top
     }
 
     /// Moves a window into its tile; the result is checked a moment later (see `verify`).
